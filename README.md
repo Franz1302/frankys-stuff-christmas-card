@@ -24,6 +24,14 @@ type: custom:frankys-seasonal-card
 
 The repository URL retains the original `christmas-card` slug for safe upgrades.
 
+## Version 0.5.5 — Display triggers and playback
+
+Open the card's visual editor to configure either setting.
+
+- **Optional screen or motion trigger:** Select a binary sensor, switch, light or input boolean and set the cooldown in seconds. An `off` → `on` transition adds an appearance when the card is enabled and its time window and calendar allow it. Scheduled appearances continue independently. The cooldown applies to triggered appearances in the current dashboard session. A dashboard waking from standby can use a transition received in the previous 10 seconds.
+- **Performance mode:** Enable it on dashboards used by older tablets such as the sixth-generation iPad. It loads smaller transparent animations for Santa, Christ Child, St. Martin and St. Nicholas, and uses lower rendering settings for Halloween and Santa's particles. The original media remain the default. Custom media still take priority.
+- **St. Nicholas audio:** The card prepares the soundtrack ahead of automatic appearances and resumes its audio context when the dashboard returns from standby. If the browser requires a user gesture after loading the dashboard, tap the dashboard once to enable sound.
+
 ## Version 0.5.3 — Safari transparency hotfix
 
 The Christkind source WebM **already has a real alpha channel**, but Apple Safari/iPadOS may play VP9 WebM without honoring transparency. On modern Safari/iPadOS, the card now automatically uses a **transparent 20 fps animated WebP** with a separate synchronized MP3 soundtrack. Chrome/Edge/Firefox keep the original WebM with embedded sound. No manual configuration required.

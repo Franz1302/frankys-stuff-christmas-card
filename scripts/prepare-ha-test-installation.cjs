@@ -10,6 +10,8 @@ const markerName='.seasonal-calendar-test-instance';
 const markerValue='SEASONAL_CARD_TEST_INSTANCE';
 const installName='seasonal-calendar-test';
 const replacements=[
+ ['/hacsfiles/frankys-stuff-christmas-card/',`/local/${installName}/`],
+ ['/local/community/frankys-stuff-christmas-card/',`/local/${installName}/`],
  ['frankys-seasonal-marshmallow-internal','frankys-seasonal-test-marshmallow-internal'],
  ['frankys-seasonal-card','frankys-seasonal-test-card'],
  ['frankys-christmas-renderer-editor','frankys-seasonal-test-christmas-renderer-editor'],
@@ -50,7 +52,7 @@ function transformBundle(directory){
  const entryFile=path.join(directory,'frankys-christmas-card.js');
  if(fs.existsSync(entryFile)){
   const entrySource=fs.readFileSync(entryFile,'utf8')
-   .replace("import './frankys-seasonal-test-card.js?v=0.5.4';","import './frankys-seasonal-card.js?v=0.5.4';");
+   .replace("import './frankys-seasonal-test-card.js?","import './frankys-seasonal-card.js?");
   fs.writeFileSync(entryFile,entrySource,'utf8');
  }
 }

@@ -3,7 +3,7 @@
  * installed Christmas Card (no changes to its published source).
  * Halloween reuses the original Marshmallow v0.2.2 animation and audio.
  */
-const VERSION='0.5.4';
+const VERSION='0.5.5';
 const STORAGE='frankys-seasonal/controller/v1';
 const PLAN='frankys-seasonal/daily-plan/v1';
 const CONFIG_CACHE='frankys-seasonal/calendar-config/v1';
@@ -11,6 +11,9 @@ const CALENDAR_OVERRIDE='frankys-seasonal/calendar-override/v1';
 const MIGRATION_NOTE='frankys-seasonal/christmas-upgrade-note/v1';
 const FIGURE_CHOICE_KEY='frankys-seasonal/figure-choice/v1';
 const FIGURE_MODES=['santa','christkind','both'];
+const TRIGGER_ENTITY=/^(binary_sensor|switch|light|input_boolean)\.[a-z0-9_]+$/;
+const MAX_TRIGGER_WAKE_DELAY=10000;
+const CHRISTKIND_LIGHT='/hacsfiles/frankys-stuff-christmas-card/assets/christkind-lite.webp';
 function storedFigureChoice(){
  try{const choice=localStorage.getItem(FIGURE_CHOICE_KEY);return FIGURE_MODES.includes(choice)?choice:null;}
  catch(e){return null;}
@@ -32,6 +35,7 @@ const DEFAULT={
  christmas_duration:10,christmas_size:60,christmas_volume:.55,bells_volume:.78,
  christmas_video:'',christmas_sound:'',christmas_bells:'',christmas_ios_video:'',christmas_fallback:'',
  controls_locked:false,display_mode:'normal',
+ display_trigger:false,display_trigger_entity:'',display_trigger_cooldown:300,performance_mode:false,
  // Empty Santa schedule fields inherit the existing card schedule, preserving saved settings.
  santa_enabled:true,santa_sound_enabled:true,santa_schedule_mode:'',santa_schedule_start:'',santa_schedule_end:'',santa_interval_minutes:0,
  christkind_enabled:false,christkind_sound_enabled:true,christkind_schedule_mode:'daily',christkind_schedule_start:'09:00',christkind_schedule_end:'22:00',christkind_interval_minutes:60,
@@ -96,11 +100,15 @@ function configOf(raw={}){
    c[k]=typeof c[k]==='string' && /^#[a-fA-F0-9]{6}$/.test(c[k])?c[k]:'';
  }
  c.design_custom_css=typeof c.design_custom_css==='string'?c.design_custom_css.slice(0,10000):'';
+ const entity=typeof c.display_trigger_entity==='string'?c.display_trigger_entity.trim():'';
+ c.display_trigger_entity=TRIGGER_ENTITY.test(entity)?entity:'';
+ c.display_trigger_cooldown=c.display_trigger_cooldown==null||c.display_trigger_cooldown===''?
+   DEFAULT.display_trigger_cooldown:Math.round(clamp(c.display_trigger_cooldown,0,86400,DEFAULT.display_trigger_cooldown));
  const calendar=c.seasonal_calendar&&typeof c.seasonal_calendar==='object'?c.seasonal_calendar:{};
  c.seasonal_calendar={enabled:bool(calendar.enabled,false),holidays:normalizeHolidays(calendar.holidays)};
  for(const key of ['christmas_video','christmas_sound','christmas_bells','christmas_ios_video','christmas_fallback','christkind_video','christkind_ios_video','christkind_ios_audio','halloween_laugh_url','halloween_pop_url','halloween_bubbles_url','st_martin_url','st_martin_sound_url','nikolaus_url','nikolaus_sound_url'])
    c[key]=typeof c[key]==='string'&&!/^(?:data:|javascript:|\/\/)/i.test(c[key].trim())?c[key].trim():'';
- for(const k of ['controls_locked','santa_enabled','santa_sound_enabled','christkind_enabled','christkind_sound_enabled'])c[k]=bool(c[k],DEFAULT[k]);
+ for(const k of ['controls_locked','santa_enabled','santa_sound_enabled','christkind_enabled','christkind_sound_enabled','display_trigger','performance_mode'])c[k]=bool(c[k],DEFAULT[k]);
  c.santa_schedule_mode=SCHEDULE.includes(c.santa_schedule_mode)?c.santa_schedule_mode:'';
  c.santa_schedule_start=c.santa_schedule_start?cleanClock(c.santa_schedule_start,''):'';
  c.santa_schedule_end=c.santa_schedule_end?cleanClock(c.santa_schedule_end,''):'';
@@ -202,6 +210,102 @@ function scheduled(now,s,c,planKey=PLAN,durationSeconds=c.christmas_duration){
  }
  return when;
 }
+class NikolausAudio{
+ // Decode ahead of the appearance. Keep the unlocked context across scenes and standby.
+ prepare(url){
+   if(this.track?.url===url)return this.track;
+   const track=this.track={url};
+   const context=this.getContext();
+   if(context){
+     track.buffer=fetch(url).then(response=>{
+       if(!response.ok)throw Error('Soundtrack unavailable ('+response.status+')');
+       return response.arrayBuffer();
+     }).then(data=>context.decodeAudioData(data)).catch(()=>{this.prepareNative(track);return null;});
+   }else this.prepareNative(track);
+   return track;
+ }
+ prepareNative(track){
+   if(!track.audio&&typeof Audio!=='undefined'){
+     try{
+       track.audio=new Audio(track.url);
+       track.audio.preload='auto';
+     }catch(error){console.warn('[Seasonal] Nikolaus audio initialization failed:',error);}
+   }
+   return track.audio;
+ }
+ getContext(){
+   if(this.context&&this.context.state!=='closed')return this.context;
+   const AudioContext=window.AudioContext||window.webkitAudioContext;
+   if(!AudioContext)return null;
+   try{return this.context=new AudioContext();}
+   catch(error){return null;}
+ }
+ async resume(){
+   const context=this.getContext();
+   if(context&&context.state!=='running'){
+     try{await context.resume();}
+     catch(error){/* Native audio is available as a fallback. */}
+   }
+ }
+ unlock(){
+   if(this.active?.blocked)void this.start(this.active);
+   else void this.resume();
+ }
+ play(track,volume){
+   this.stop();
+   this.active={track,volume,startedAt:Date.now()};
+   void this.start(this.active);
+ }
+ async start(playback){
+   playback.blocked=false;
+   const {track,volume,startedAt}=playback;
+   const elapsed=()=>Math.max(0,(Date.now()-startedAt)/1000);
+   try{
+     const context=this.getContext();
+     if(track.buffer&&context){
+       if(context.state!=='running'){
+         // Autoplay restrictions can leave resume() pending until the next tap.
+         let timeout;
+         await Promise.race([this.resume(),new Promise(resolve=>{timeout=setTimeout(resolve,400);})]);
+         clearTimeout(timeout);
+       }
+       if(this.active!==playback)return;
+       if(context.state==='running'){
+         const buffer=await track.buffer;
+         if(this.active!==playback)return;
+         if(buffer&&context.state==='running'){
+           const offset=elapsed();
+           if(offset>=buffer.duration)return;
+           const source=context.createBufferSource(),gain=context.createGain();
+           source.buffer=buffer;gain.gain.value=volume;
+           source.connect(gain);gain.connect(context.destination);
+           source.onended=()=>{source.disconnect();gain.disconnect();};
+           playback.source=source;
+           source.start(0,offset);
+           return;
+         }
+       }
+     }
+     // Keep a native player for WebViews without Web Audio and URLs without CORS.
+     const audio=this.prepareNative(track);
+     if(!audio)return;
+     playback.audio=audio;audio.volume=volume;
+     if(Number.isFinite(audio.duration)&&elapsed()>=audio.duration)return;
+     audio.currentTime=elapsed();
+     await audio.play();
+   }catch(error){
+     if(this.active!==playback)return;
+     playback.blocked=error.name==='NotAllowedError';
+     console.warn('[Seasonal] Nikolaus audio unavailable:',error);
+   }
+ }
+ stop(){
+   const playback=this.active;
+   this.active=null;
+   if(playback?.source){try{playback.source.stop();}catch(error){}}
+   if(playback?.audio)playback.audio.pause();
+ }
+}
 class SeasonalController{
  constructor(){
    let cached={};
@@ -220,11 +324,34 @@ class SeasonalController{
      interval_minutes:clamp(old.interval_minutes,15,1440,this.config.interval_minutes)};
    this.timer=null;this.busy=false;this.xmas=null;this.marsh=null;this.marshPromise=null;this.imageScene=null;this.imageResolve=null;this.sceneAudio=null;
    this.generation=0;this.previewHost=null;this.imageURL=null;
+   this.nikolausAudio=new NikolausAudio();
+   this.pendingTrigger=null;this.lastTriggerAt=null;this.triggerRevision=0;
  this.figureScheduleAt={santa:null,christkind:null};this.figureScheduleSignature={};this.pendingFigures=new Set();this.lastFigure=null;this.activeFigure=null;
  this.christkindStage=null;this.christkindMedia=null;this.christkindAudio=null;this.christkindRaf=0;
    this.wired=false;
-   this.onVisible=()=>{if(document.hidden)this.stop();else this.syncCalendar();this.schedule();};
+   const resumeNikolaus=()=>{
+     if(!document.hidden&&this.state.season==='nikolaus'&&this.state.sound&&
+       (this.state.enabled||this.nikolausAudio.active))void this.nikolausAudio.resume();
+   };
+   this.onVisible=()=>{
+     if(document.hidden)this.stop();
+     else{
+       this.syncCalendar();
+       resumeNikolaus();
+       this.runDisplayTrigger();
+     }
+     this.schedule();
+   };
    document.addEventListener('visibilitychange',this.onVisible);
+   window.addEventListener('pageshow',event=>{if(event.persisted)this.onVisible();});
+   window.addEventListener('focus',resumeNikolaus);
+   const unlock=event=>{
+     if(event.isTrusted&&!document.hidden&&((this.state.season==='nikolaus'&&this.state.sound)||
+        (this.config.seasonal_calendar.enabled&&this.config.seasonal_calendar.holidays.nikolaus.enabled&&this.state.sound_christmas)))
+       this.nikolausAudio.unlock();
+   };
+   window.addEventListener('click',unlock,true);
+   window.addEventListener('keydown',unlock,true);
    // Like the former Christmas Card, resume the saved schedule on any view,
    // even when its control card is not currently displayed.
    this.syncCalendar();
@@ -233,6 +360,10 @@ class SeasonalController{
  changed(){window.dispatchEvent(new Event('frankys-seasonal-changed'));}
  configure(raw){
    const prev=this.config;this.config=configOf(raw);
+   if(prev.display_trigger!==this.config.display_trigger||prev.display_trigger_entity!==this.config.display_trigger_entity){
+     this.triggerRevision++;
+     this.pendingTrigger=null;this.lastTriggerAt=null;
+   }
    if(!this.wired){
      const old=stored();
      if(!SCENES.includes(old.season)){
@@ -281,6 +412,9 @@ class SeasonalController{
    this.state=next;save(next);
    if(prev.start!==next.start||prev.end!==next.end){try{localStorage.removeItem(PLAN)}catch{}}
    if(prev.season!==next.season || (prev.enabled&&!next.enabled))this.stop();
+   if(prev.enabled&&!next.enabled)this.pendingTrigger=null;
+   if(prev.sound&&!next.sound)this.nikolausAudio.stop();
+   if(values.season==='nikolaus'&&next.sound&&navigator.userActivation?.isActive)this.nikolausAudio.unlock();
    this.silenceLegacyChristmas();this.schedule();this.changed();
    if(prev.season!==next.season && next.season==='halloween')void this.ensureMarshmallow().catch(e=>console.warn('[Seasonal] preload',e));
    return true;
@@ -332,7 +466,7 @@ class SeasonalController{
      if(!this.xmas)this.xmas=document.createElement('frankys-christmas-renderer');
      const c={type:'custom:frankys-christmas-card',duration:this.config.christmas_duration,width_percent:this.config.christmas_size,
        sound_volume:this.config.christmas_volume,bells_volume:this.config.bells_volume,
-       schedule_start:this.state.start,schedule_end:this.state.end};
+       schedule_start:this.state.start,schedule_end:this.state.end,performance_mode:this.config.performance_mode};
      for(const [from,to] of [['christmas_video','video'],['christmas_sound','sound'],['christmas_bells','bells'],['christmas_ios_video','ios_video'],['christmas_fallback','fallback']])
        if(this.config[from])c[to]=this.config[from];
      this.xmas.setConfig(c);
@@ -377,6 +511,36 @@ class SeasonalController{
    if(this.state.manual_date===dayKey(date))return true;
    return this.holidayForDate(date)?.season==='christmas';
  }
+ displayTriggerEdge(card,previous,state){
+   if(state!=='on'&&this.pendingTrigger?.card===card)this.pendingTrigger=null;
+   if(previous!=='off'||state!=='on'||!this.state.enabled)return;
+   this.pendingTrigger={card,at:Date.now()};
+   this.runDisplayTrigger();
+ }
+ runDisplayTrigger(){
+   if(document.hidden||!this.pendingTrigger)return;
+   const {card,at}=this.pendingTrigger;
+   this.pendingTrigger=null;
+   const now=new Date(),ms=now.getTime(),c=this.config;
+   if(!card.isConnected||card.preview||!c.display_trigger||!this.state.enabled||
+      this.busy||ms-at>MAX_TRIGGER_WAKE_DELAY||
+      (this.lastTriggerAt!==null&&ms-this.lastTriggerAt<c.display_trigger_cooldown*1000))return;
+   this.syncCalendar(now);
+   const isInWindow=({start,end})=>{
+     const minute=now.getHours()*60+now.getMinutes();
+     return minute>=mins(start)&&minute<mins(end);
+   };
+   let figure;
+   if(this.state.season==='christmas'){
+     if(!this.calendarAllowsChristmas(now))return;
+     const preferred=this.lastFigure==='santa'?['christkind','santa']:['santa','christkind'];
+     figure=preferred.find(id=>{const cfg=this.figureConfig(id);return cfg.enabled&&isInWindow(cfg);});
+     if(!figure)return;
+   }else if(!isInWindow(this.state)||(c.seasonal_calendar.enabled&&!this.holidayForDate(now))||
+     (this.state.season==='halloween'&&!c.halloween_overlay))return;
+   this.lastTriggerAt=ms;
+   void this.play(figure);
+ }
  runPendingFigures(){
    if(this.busy||document.hidden||!this.state.enabled||this.state.season!=='christmas')return;
    const due=['santa','christkind'].filter(id=>this.pendingFigures.has(id) && this.figureConfig(id).enabled);
@@ -411,7 +575,10 @@ class SeasonalController{
    const c=this.config,ua=navigator.userAgent||'';
    const appleMobile=/iPad|iPhone|iPod/.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
    const safariDesktop=/Safari/.test(ua)&&!/Chrome|Chromium|Edg|OPR|CriOS/.test(ua);
-   const useImage=!!c.christkind_ios_video&&(appleMobile||safariDesktop);
+   const stockImage=c.christkind_ios_video===DEFAULT.christkind_ios_video;
+   const stockVideo=c.christkind_video===DEFAULT.christkind_video&&c.christkind_ios_audio===DEFAULT.christkind_ios_audio;
+   const useLightImage=c.performance_mode&&stockImage&&(appleMobile||safariDesktop||stockVideo);
+   const useImage=useLightImage||!!c.christkind_ios_video&&(appleMobile||safariDesktop);
    const stage=document.createElement('div');
    stage.id='frankys-christkind-flight';
    stage.style.cssText='position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:2147483000';
@@ -424,24 +591,35 @@ class SeasonalController{
    const duration=c.christkind_duration;
    const started=performance.now();
    const ease=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);};
-   const render=()=>{
+   let lastRendered=-Infinity;
+   const render=(now=performance.now())=>{
      if(token!==this.generation||this.christkindMedia!==media)return;
+     this.christkindRaf=requestAnimationFrame(render);
+     if(c.performance_mode&&now-lastRendered<33)return;
+     lastRendered=now;
      const aspect=(media.videoWidth&&media.videoHeight?media.videoWidth/media.videoHeight:
        media.naturalWidth&&media.naturalHeight?media.naturalWidth/media.naturalHeight:16/9);
      const width=Math.min(innerWidth,innerHeight*aspect)*c.christkind_size/100;
-     const t=useImage?(performance.now()-started)/1000:media.currentTime||0;
+     const t=useImage?(now-started)/1000:media.currentTime||0;
      const start=-width*.328,center=(innerWidth-width)/2,end=innerWidth-width;
      const shift=start+(center-start)*ease((t-5.15)/1.1)+(end-center)*ease((t-13.4)/1.3);
      media.style.width=width+'px';media.style.transform='translateX('+shift+'px)';
-     this.christkindRaf=requestAnimationFrame(render);
    };
    render();
    if(useImage){
-     media.src=c.christkind_ios_video;
-     media.onerror=()=>{if(token===this.generation){this.error='Christkind iPad WebP konnte nicht geladen werden';this.stop();this.changed();}};
+     media.onerror=()=>{
+       if(token!==this.generation)return;
+       if(useLightImage&&media.getAttribute('src')===CHRISTKIND_LIGHT){media.src=c.christkind_ios_video;return;}
+       this.error='Christkind iPad WebP konnte nicht geladen werden';this.stop();this.changed();
+     };
+     media.src=useLightImage?CHRISTKIND_LIGHT:c.christkind_ios_video;
      if(this.state.sound&&c.christkind_sound_enabled&&c.christkind_ios_audio){
        const audio=new Audio(c.christkind_ios_audio);audio.volume=c.christkind_volume;this.christkindAudio=audio;
-       try{await audio.play();}catch(error){console.warn('[Seasonal] Christkind iPad audio blocked',error);}
+       try{
+         audio.play()?.catch(error=>{
+           if(token===this.generation)console.warn('[Seasonal] Christkind WebP audio blocked',error);
+         });
+       }catch(error){console.warn('[Seasonal] Christkind WebP audio unavailable',error);}
      }
    }else{
      media.playsInline=true;media.setAttribute('playsinline','');
@@ -475,9 +653,18 @@ class SeasonalController{
    }
    return this.marshPromise;
  }
+ async prepareNikolausAudio(){
+   const scenes=await import('./seasonal-scenes.mjs?v=0.5.5');
+   if(this.state.season==='nikolaus'&&this.state.sound)
+     this.nikolausAudio.prepare(scenes.getSceneSoundURL('nikolaus',this.config.nikolaus_sound_url));
+ }
  async playImageScene(scene,token){
-   const scenes=await import('./seasonal-scenes.mjs?v=0.5.4');
-   const url=scenes.getSceneURL(scene,this.config[scene+'_url']);
+   const scenes=await import('./seasonal-scenes.mjs?v=0.5.5');
+   if(this.generation!==token)return null;
+   const c=this.config;
+   const nikolausTrack=scene==='nikolaus'&&this.state.sound?
+     this.nikolausAudio.prepare(scenes.getSceneSoundURL(scene,c.nikolaus_sound_url)):null;
+   const url=scenes.getSceneURL(scene,c[scene+'_url'],c.performance_mode);
    if(!url)throw Error(`Scene asset is not available: ${scene}`);
    const response=await fetch(url);
    if(!response.ok)throw Error(`Scene asset unavailable (${response.status}): ${url}`);
@@ -498,24 +685,25 @@ class SeasonalController{
    image.src=this.imageURL;
    await loaded;
    if(this.generation!==token)return null;
-   if(this.state.sound && (scene==='st_martin'||scene==='nikolaus')){
-     const customSound=scene==='st_martin'?this.config.st_martin_sound_url:this.config.nikolaus_sound_url;
-     const soundURL=scenes.getSceneSoundURL(scene,customSound);
+   if(this.state.sound&&nikolausTrack)this.nikolausAudio.play(nikolausTrack,c.nikolaus_volume);
+   if(this.state.sound&&scene==='st_martin'){
+     const soundURL=scenes.getSceneSoundURL(scene,c.st_martin_sound_url);
      if(soundURL && typeof Audio!=='undefined'){
        const audio=new Audio(soundURL);
        audio.preload='auto';
-       audio.volume=scene==='st_martin'?this.config.st_martin_volume:this.config.nikolaus_volume;
+       audio.volume=c.st_martin_volume;
        this.sceneAudio=audio;
        try{
          const started=audio.play();
          if(started && typeof started.catch==='function')
-           started.catch(error=>console.warn('[Seasonal] Nikolaus audio blocked:',error));
-       }catch(error){console.warn('[Seasonal] Nikolaus audio unavailable:',error);}
+           started.catch(error=>console.warn('[Seasonal] St. Martin audio blocked:',error));
+       }catch(error){console.warn('[Seasonal] St. Martin audio unavailable:',error);}
      }
    }
    return duration;
  }
  stopImageScene(){
+   this.nikolausAudio.stop();
    if(this.sceneAudio){this.sceneAudio.pause();this.sceneAudio=null;}
    if(this.imageResolve){this.imageResolve();this.imageResolve=null;}
    if(this.imageScene){this.imageScene.onload=null;this.imageScene.onerror=null;this.imageScene.remove();this.imageScene=null;}
@@ -527,9 +715,10 @@ class SeasonalController{
   }
   marshConfig(){
    if(!this.marsh)return;
+   const low=this.config.performance_mode;
    this.marsh.setConfig({type:'custom:frankys-seasonal-marshmallow-internal',
-     fps:this.config.halloween_fps,count:this.config.halloween_particles,figure_size:this.config.halloween_size,
-     direction:this.config.halloween_direction,render_scale:this.config.halloween_render_scale,
+     fps:low?24:this.config.halloween_fps,count:low?24:this.config.halloween_particles,figure_size:this.config.halloween_size,
+     direction:this.config.halloween_direction,render_scale:low?0.5:this.config.halloween_render_scale,
      sound:this.state.sound,sound_volume:this.config.halloween_volume,
      laugh_volume:this.config.halloween_laugh_volume,pop_volume:this.config.halloween_pop_volume,
      bubbles_volume:this.config.halloween_bubbles_volume,
@@ -610,6 +799,8 @@ class SeasonalController{
    if(this.timer!==null)clearTimeout(this.timer);
    this.timer=null;
    if(document.hidden)return;
+   if(this.state.enabled&&this.state.sound&&this.state.season==='nikolaus')
+     void this.prepareNikolausAudio().catch(error=>console.warn('[Seasonal] Nikolaus preload failed:',error));
    const now=new Date(),nowMs=now.getTime();
    const calendarAt=this.config.seasonal_calendar.enabled?
      new Date(now.getFullYear(),now.getMonth(),now.getDate()+1,0,0,1,0).getTime():null;
@@ -741,6 +932,8 @@ class FrankysSeasonalCard extends HTMLElement{
    const next=Boolean(value);
    if(this._preview===next)return;
    this._preview=next;
+   this._triggerReading=null;
+   if(ctrl.pendingTrigger?.card===this)ctrl.pendingTrigger=null;
    if(this.config)this.render(true);
  }
  set editMode(value){this.preview=value;}
@@ -753,15 +946,29 @@ class FrankysSeasonalCard extends HTMLElement{
  }
  constructor(){super();this.attachShadow({mode:'open'});this._listener=()=>this.update();this._language='';this.connectedWhileHidden=true;this._preview=false;}
  set hass(h){
+   this._hass=h;
+   this.observeDisplayTrigger();
    const lang=h?.locale?.language||h?.language||navigator.language;
    window.__frankysHassLang=lang;
    const changed=this._language!==lang;
    this._language=lang;
    this.render(!!changed);
  }
- setConfig(raw){this.config=withCardCalendar(raw);ctrl.configure(this.config);this.render(true);}
- connectedCallback(){window.addEventListener('frankys-seasonal-changed',this._listener);this.render();}
- disconnectedCallback(){window.removeEventListener('frankys-seasonal-changed',this._listener);}
+ observeDisplayTrigger(){
+   const entity=ctrl.config.display_trigger_entity;
+   if(!this.isConnected||this._preview||!ctrl.config.display_trigger||!entity)return;
+   const state=this._hass?.states?.[entity]?.state,revision=ctrl.triggerRevision;
+   const previous=this._triggerReading?.revision===revision?this._triggerReading.state:undefined;
+   this._triggerReading={revision,state};
+   ctrl.displayTriggerEdge(this,previous,state);
+ }
+ setConfig(raw){this.config=withCardCalendar(raw);ctrl.configure(this.config);this.observeDisplayTrigger();this.render(true);}
+ connectedCallback(){window.addEventListener('frankys-seasonal-changed',this._listener);this.observeDisplayTrigger();this.render();}
+ disconnectedCallback(){
+   window.removeEventListener('frankys-seasonal-changed',this._listener);
+   this._triggerReading=null;
+   if(ctrl.pendingTrigger?.card===this)ctrl.pendingTrigger=null;
+ }
  getCardSize(){return 3;}
  getGridOptions(){return {columns:12,min_columns:6,rows:'auto'};}
  static getStubConfig(){return {type:'custom:frankys-seasonal-card'};}
@@ -973,10 +1180,33 @@ class FrankysSeasonalCard extends HTMLElement{
 class FrankysSeasonalEditor extends HTMLElement{
  constructor(){super();this.attachShadow({mode:'open'});this.config=null;}
  set hass(h){
+   this._hass=h;
    const language=h?.locale?.language||h?.language||navigator.language;
    const previous=window.__frankysHassLang;
    window.__frankysHassLang=language;
    if(previous!==language || !this.shadowRoot.querySelector('[data-key]'))this.render();
+   else this.updateTriggerEntities();
+ }
+ updateTriggerEntities(){
+   const select=this.shadowRoot.querySelector('[data-key="display_trigger_entity"]');
+   if(!select)return;
+   const selected=this.config.display_trigger_entity;
+   const states=this._hass?.states||{};
+   const entities=Object.keys(states).filter(id=>TRIGGER_ENTITY.test(id)).map(id=>{
+     const name=states[id].attributes?.friendly_name;
+     return [id,name&&name!==id?`${name} (${id})`:id];
+   }).sort((a,b)=>a[1].localeCompare(b[1]));
+   if(selected&&!states[selected])entities.unshift([selected,`${selected} (${tr('nicht verfügbar','unavailable')})`]);
+   entities.unshift(['',tr('Entität auswählen','Select an entity')]);
+   const options=JSON.stringify(entities);
+   if(select._entityOptions===options)return;
+   select._entityOptions=options;
+   select.replaceChildren(...entities.map(([id,label])=>{
+     const option=document.createElement('option');
+     option.value=id;option.textContent=label;
+     return option;
+   }));
+   select.value=selected;
  }
  setConfig(c){this.config=configOf(c);this.render();}
  render(){
@@ -987,7 +1217,7 @@ class FrankysSeasonalEditor extends HTMLElement{
      if(key==='display_mode')return ({normal:tr('Normal – gesamte Karte','Normal – full card'),compact:tr('Kompakt – Status und Optionen','Compact – status and options'),hidden:tr('Versteckt – nur Animationen','Hidden – animations only')})[value]||String(value);
      if(key==='season')return ({christmas:tr('Weihnachten','Christmas'),halloween:'Halloween',st_martin:'St. Martin',nikolaus:tr('Nikolaus','St. Nicholas')})[value]||String(value);
      if(key==='schedule_mode'||key==='santa_schedule_mode'||key==='christkind_schedule_mode')return ({daily:tr('1–10× täglich','1–10 times daily'),hourly:tr('Jede volle Stunde','Every full hour'),'1-2':tr('1–2 Minuten','1–2 minutes'),'3-8':tr('3–8 Minuten','3–8 minutes'),'5-10':tr('5–10 Minuten','5–10 minutes'),'10-20':tr('10–20 Minuten','10–20 minutes'),custom:tr('Eigenes Intervall','Custom interval')})[value]||String(value);
-     if(['controls_locked','santa_enabled','santa_sound_enabled','christkind_enabled','christkind_sound_enabled'].includes(key))return String(value)==='true'?tr('Ein','On'):tr('Aus','Off');
+     if(['controls_locked','santa_enabled','santa_sound_enabled','christkind_enabled','christkind_sound_enabled','display_trigger','performance_mode'].includes(key))return String(value)==='true'?tr('Ein','On'):tr('Aus','Off');
      if(key==='halloween_direction')return value==='left'?tr('Links → rechts','Left → right'):tr('Rechts → links','Right → left');
      if(key==='halloween_overlay'||key==='halloween_transparent')return String(value)==='true'?tr('Ja','Yes'):tr('Nein','No');
      if(key==='halloween_render_scale')return `${Math.round(Number(value)*100)} %`;
@@ -1001,10 +1231,17 @@ class FrankysSeasonalEditor extends HTMLElement{
    select('controls_locked',tr('Kindersicherung (Kartenbedienung sperren)','Child lock (disable card controls)'),[false,true]);
    select('display_mode',tr('Darstellung der Karte','Card display mode'),['normal','compact','hidden']);
    html.push(`<small>${tr('Im Modus „Versteckt“ belegt die Karte keinen Platz im Dashboard. Beim Bearbeiten erscheint ein Platzhalter, damit sie weiterhin konfiguriert werden kann.','Hidden mode uses no dashboard space. A placeholder appears when editing so the card remains configurable.')}</small>`);
+   select('performance_mode',tr('Performance-Modus (z. B. iPad 6)','Performance mode (e.g. 6th-generation iPad)'),[false,true]);
+   html.push(`<small>${tr('Verwendet kleinere mitgelieferte Animationen und reduziert den Renderaufwand. Eigene Medien behalten Vorrang.','Uses smaller bundled animations and reduces rendering work. Custom media still take priority.')}</small>`);
    select('season',tr('Saison','Season'),SCENES);
    select('schedule_mode',tr('Zeitplan','Schedule'),SCHEDULE);
    str('schedule_start',tr('Von (HH:MM)','From (HH:MM)'));str('schedule_end',tr('Bis (HH:MM)','Until (HH:MM)'));
    num('interval_minutes',tr('Eigenes Intervall (Minuten)','Custom interval (minutes)'),15,1440,1);
+   html.push(`<details><summary>${tr('Optionaler Bildschirm- oder Bewegungstrigger','Optional screen or motion trigger')}</summary>`);
+   select('display_trigger',tr('Trigger aktivieren','Enable trigger'),[false,true]);
+   html.push(`<div id="trigger-settings" ${c.display_trigger?'':'hidden'}><label>${tr('Bildschirm- oder Bewegungsentität','Screen or motion entity')}<select data-key="display_trigger_entity"></select></label>`);
+   num('display_trigger_cooldown',tr('Wiederholsperre (Sekunden, 0 = aus)','Cooldown (seconds, 0 = off)'),0,86400,1);
+   html.push(`<small>${tr('Startet beim Wechsel von Aus auf Ein einen zusätzlichen Auftritt in der erlaubten Zeit. Die Karte muss aktiv und das Dashboard geladen sein.','A change from off to on starts an extra appearance during the allowed hours. The card must be enabled and the dashboard loaded.')}</small></div></details>`);
    html.push(`<details><summary>${tr('Optionaler Jahreskalender','Optional annual calendar')}</summary>`);
    html.push(`<small>${tr('Die Konfiguration wird mit der HA-Karte gespeichert. Bei überlappenden Bereichen gilt die Reihenfolge Halloween, St. Martin, Nikolaus, Weihnachten. Jahresbereiche können über den Jahreswechsel laufen.','This configuration is saved with the HA card. For overlapping ranges the order is Halloween, St. Martin, St. Nicholas, Christmas. Annual ranges may cross New Year.')}</small>`);
    html.push(`<label>${tr('Automatische Feiertagsauswahl','Automatic holiday selection')}<select data-key="seasonal_calendar_enabled"><option value="true" ${c.seasonal_calendar.enabled?'selected':''}>${tr('Ein','On')}</option><option value="false" ${!c.seasonal_calendar.enabled?'selected':''}>${tr('Aus','Off')}</option></select></label>`);
@@ -1085,6 +1322,7 @@ class FrankysSeasonalEditor extends HTMLElement{
    str('halloween_laugh_url',tr('Lachen MP3 URL','Laugh MP3 URL'));str('halloween_pop_url',tr('Plopp MP3 URL','Pop MP3 URL'));str('halloween_bubbles_url',tr('Blasen MP3 URL','Bubbles MP3 URL'));html.push('</details>');
    this.shadowRoot.innerHTML=`<style>:host{display:block;color:var(--primary-text-color,#eee);font-size:14px}h3{margin:14px 0 6px}label{display:flex;flex-direction:column;gap:4px;margin:9px 0}input,select,textarea{padding:9px;border:1px solid var(--divider-color,#777);border-radius:9px;color:inherit;background:var(--card-background-color,#1b2635);font:inherit}textarea{width:100%;box-sizing:border-box;resize:vertical}details{margin:12px 0}summary{cursor:pointer;min-height:36px}small{display:block;opacity:.72;margin:6px 0;line-height:1.4}.color-row{display:flex;gap:9px;align-items:center}.color-row input{flex:0 0 60px;height:42px;padding:2px}.color-row button{flex:1;padding:8px;border:1px solid var(--divider-color,#777);border-radius:9px;color:inherit;background:var(--card-background-color,#1b2635);cursor:pointer}</style>${html.join('')}`;
    [...this.shadowRoot.querySelectorAll('details')].forEach((node,i)=>node.open=expanded.includes(i));
+   this.updateTriggerEntities();
    this.shadowRoot.querySelector('textarea[data-key="design_custom_css"]').value=c.design_custom_css;
    this.shadowRoot.querySelectorAll('[data-reset]').forEach(button=>button.onclick=()=>{
      const key=button.dataset.reset,next=configOf({...this.config,[key]:''});
@@ -1094,7 +1332,7 @@ class FrankysSeasonalEditor extends HTMLElement{
    this.shadowRoot.querySelectorAll('[data-key]').forEach(el=>{el.onchange=()=>{
      const key=el.dataset.key,next={...this.config};
      if(key==='seasonal_calendar_enabled')next.seasonal_calendar={...this.config.seasonal_calendar,enabled:el.value==='true'};
-     else next[key]=el.type==='number'?Number(el.value):(['halloween_overlay','halloween_transparent','controls_locked','santa_enabled','santa_sound_enabled','christkind_enabled','christkind_sound_enabled'].includes(key)?el.value==='true':el.value);
+     else next[key]=el.type==='number'?Number(el.value):el.value;
      const clean=configOf(next);
      if(['schedule_start','schedule_end','santa_schedule_start','santa_schedule_end','christkind_schedule_start','christkind_schedule_end'].includes(key)){
        const prefix=key.startsWith('santa_')?'santa_':key.startsWith('christkind_')?'christkind_':'';
@@ -1103,6 +1341,7 @@ class FrankysSeasonalEditor extends HTMLElement{
        if(mins(start)>=mins(end)||clean[key]!==next[key]){this.render();return;}
      }
      this.config=clean;
+     if(key==='display_trigger')this.shadowRoot.getElementById('trigger-settings').hidden=!clean.display_trigger;
      this.dispatchEvent(new CustomEvent('config-changed',{detail:{config:clean},bubbles:true,composed:true}));
    }});
    this.shadowRoot.querySelectorAll('[data-holiday]').forEach(el=>{el.onchange=()=>{

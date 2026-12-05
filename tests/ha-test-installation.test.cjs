@@ -20,9 +20,11 @@ try{
  assert.match(seasonal,/frankys-seasonal-test-card-editor/);
  assert.match(seasonal,/__frankysSeasonalTestController/);
  assert.match(seasonal,/frankys-seasonal-test\/calendar-config\/v1/);
- assert.match(entry,/import '\.\/frankys-seasonal-card\.js\?v=0\.5\.4'/,'isolated entry preserves its relative module filename and version');
+ assert.equal(entry,fs.readFileSync('dist/frankys-christmas-card.js','utf8'),'isolated entry preserves its relative module filenames and revisions');
  assert.match(legacy,/frankys-seasonal-test-christmas-renderer/);
  assert.match(legacy,/__FrankysSeasonalTestChristmasAudioV026/);
+ assert(legacy.includes('/local/seasonal-calendar-test/assets/sleigh-lite.webp'));
+ assert(seasonal.includes('/local/seasonal-calendar-test/assets/christkind-lite.webp'));
  assert.match(marshmallow,/frankys-seasonal-test-marshmallow-internal/);
  assert.match(marshmallow,/frankys-seasonal-test-marshmallow\/config\/v1/);
  assert.match(marshmallow,/frankys-seasonal-test-marshmallow\/schedule\/v2/);
