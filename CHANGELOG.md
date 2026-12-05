@@ -1,3 +1,12 @@
+# Changelog
+
+## v0.5.5 — Display triggers, performance mode and St. Nicholas audio
+
+- Add an optional screen or motion trigger with an entity picker and cooldown. Triggered appearances supplement the existing schedules and respect their active hours and calendar.
+- Add an optional performance mode with smaller transparent animations and lower rendering settings. The original media remain the default and custom media continue to take priority.
+- Prepare the St. Nicholas soundtrack before automatic playback and resume its audio context when the dashboard returns from standby. Retain native audio as a fallback.
+- Both new options are off by default and available in the German and English visual editor. Existing configurations and HACS installations carry over.
+
 ## v0.5.4 — Normal, Compact and Hidden display modes (2026-11-20)
 - Choose **Normal**, **Compact** or **Hidden** in the card's visual editor; Hidden occupies no dashboard space, but stays editable in dashboard edit mode.
 - Automatic seasonal animations, schedules and sound remain unchanged; normal and hidden operation verified with playback and audio.
@@ -16,8 +25,6 @@
 - Separate schedules and playback settings, single no-overlap scheduler, child lock and individual tests.
 - New transparent Christkind WebM with embedded soundtrack (required for release).
 - No legacy iOS tablet conversion; previous seasons and dashboard config preserved.
-
-# Changelog
 
 ## v0.4.2 — Reliable browser cache updates (2026-11-08)
 - Version-tag all ES module imports, including nested seasonal scenes, Halloween engine and local Three.js dependencies, so HACS updates do not reuse stale JavaScript modules

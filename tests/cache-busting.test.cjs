@@ -6,12 +6,10 @@ const card=read('dist/frankys-seasonal-card.js');
 const version=card.match(/^const VERSION='([^']+)';/m)?.[1];
 assert(version,'Seasonal card must declare a release version');
 assert(/^\d+\.\d+\.\d+$/.test(version),'Release version must be stable semver');
-const revision=version+'-display';
 const expected=[
- ['dist/frankys-christmas-card.js',`import './legacy-christmas-engine.js?v=${revision}';`],
- ['dist/frankys-christmas-card.js',`import './frankys-seasonal-card.js?v=${revision}';`],
+ ['dist/frankys-christmas-card.js',`import './legacy-christmas-engine.js?v=${version}';`],
+ ['dist/frankys-christmas-card.js',`import './frankys-seasonal-card.js?v=${version}';`],
  ['dist/frankys-seasonal-card.js',`import('./marshmallow-engine.js?v=0.4.2')`],
- ['dist/frankys-seasonal-card.js',`import('./seasonal-scenes.mjs?v=${revision}')`],
  ['dist/marshmallow-engine.js',`import('./vendor/three.module.js?v=0.4.2')`],
  ['dist/marshmallow-engine.js',`import('./vendor/GLTFLoader.js?v=0.4.2')`],
  ['dist/vendor/GLTFLoader.js',`from './three.module.js?v=0.4.2'`],
@@ -23,5 +21,6 @@ for(const [file,snippet] of expected){
 }
 const entry=read('dist/frankys-christmas-card.js');
 assert(entry.includes(`v${version} — HACS entry`),'HACS entry banner must match version');
-assert(read('tests/seasonal-calendar.test.cjs').includes(`seasonal-scenes.mjs?v=${revision}`),'Scene mocks follow the current revision');
+const sceneImports=[...card.matchAll(/import\('\.\/seasonal-scenes\.mjs\?v=([^']+)'\)/g)];
+assert(sceneImports.length>0&&sceneImports.every(([,value])=>value===version),'Every seasonal scene import must use the release version');
 console.log('OK: Updated modules use the same cache revision, unchanged modules retain their previous imports');

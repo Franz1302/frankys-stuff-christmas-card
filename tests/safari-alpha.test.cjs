@@ -5,7 +5,6 @@ const assert=require('node:assert/strict');
 const webp=fs.readFileSync('dist/assets/christkind_lipsync_safari.webp');
 const audio=fs.readFileSync('dist/assets/christkind_lipsync_safari.mp3');
 const card=fs.readFileSync('dist/frankys-seasonal-card.js','utf8');
-const entry=fs.readFileSync('dist/frankys-christmas-card.js','utf8');
 assert(webp.length>1000000,'Safari animation must be bundled');
 assert(audio.length>100000,'Safari soundtrack must be bundled');
 assert.equal(webp.toString('ascii',0,4),'RIFF');
@@ -18,8 +17,6 @@ assert(card.includes('christkind_lipsync_safari.webp'),'Card must configure Safa
 assert(card.includes('christkind_lipsync_safari.mp3'),'Card must configure separate Safari soundtrack');
 assert(card.includes('const appleMobile='),'Apple iPad browsers must select the fallback');
 assert(card.includes('const safariDesktop='),'Safari desktop must select the fallback');
-assert(card.includes("const VERSION='0.5.4'"),'Version must be bumped');
-assert(entry.includes("frankys-seasonal-card.js?v=0.5.4-display'"),'HACS entry must load the revised code');
 
 (async()=>{
  const {getSceneURL,webpDuration}=await import('../dist/seasonal-scenes.mjs');

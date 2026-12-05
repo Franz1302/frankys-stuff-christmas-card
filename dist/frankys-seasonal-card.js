@@ -3,7 +3,7 @@
  * installed Christmas Card (no changes to its published source).
  * Halloween reuses the original Marshmallow v0.2.2 animation and audio.
  */
-const VERSION='0.5.4';
+const VERSION='0.5.5';
 const STORAGE='frankys-seasonal/controller/v1';
 const PLAN='frankys-seasonal/daily-plan/v1';
 const CONFIG_CACHE='frankys-seasonal/calendar-config/v1';
@@ -654,12 +654,12 @@ class SeasonalController{
    return this.marshPromise;
  }
  async prepareNikolausAudio(){
-   const scenes=await import('./seasonal-scenes.mjs?v=0.5.4-display');
+   const scenes=await import('./seasonal-scenes.mjs?v=0.5.5');
    if(this.state.season==='nikolaus'&&this.state.sound)
      this.nikolausAudio.prepare(scenes.getSceneSoundURL('nikolaus',this.config.nikolaus_sound_url));
  }
  async playImageScene(scene,token){
-   const scenes=await import('./seasonal-scenes.mjs?v=0.5.4-display');
+   const scenes=await import('./seasonal-scenes.mjs?v=0.5.5');
    if(this.generation!==token)return null;
    const c=this.config;
    const nikolausTrack=scene==='nikolaus'&&this.state.sound?
