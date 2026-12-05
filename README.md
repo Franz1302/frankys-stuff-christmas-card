@@ -56,6 +56,14 @@ When the annual calendar is enabled, manually choosing a season overrides its se
 
 The dashboard must be loaded for its browser-local scheduler to run; browser sound autoplay restrictions still apply.
 
+## Optional display settings
+
+Open the card's visual editor to configure either setting.
+
+- **Optional screen or motion trigger:** Select a binary sensor, switch, light or input boolean and set the cooldown in seconds. An `off` → `on` transition adds an appearance when the card is enabled and its time window and calendar allow it. Scheduled appearances continue independently. The cooldown applies to triggered appearances in the current dashboard session. A dashboard waking from standby can use a transition received in the previous 10 seconds.
+- **Performance mode:** Enable it on dashboards used by older tablets such as the sixth-generation iPad. It loads smaller transparent animations for Santa, Christ Child, St. Martin and St. Nicholas, and uses lower rendering settings for Halloween and Santa's particles. The original media remain the default. Custom media still take priority.
+- **St. Nicholas audio:** The card prepares the soundtrack ahead of automatic appearances and resumes its audio context when the dashboard returns from standby. If the browser requires a user gesture after loading the dashboard, tap the dashboard once to enable sound.
+
 ## Features
 
 - **Season** button: manual Christmas, Halloween, St. Martin or St. Nicholas selection; the manual choice overrides the holiday calendar for the current date.

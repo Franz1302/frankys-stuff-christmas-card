@@ -2,8 +2,8 @@ const fs=require('node:fs');
 const vm=require('node:vm');
 const assert=require('node:assert/strict');
 
-const source=fs.readFileSync('dist/frankys-seasonal-card.js','utf8').replace(
- "await import('./seasonal-scenes.mjs?v=0.5.4')",
+const source=fs.readFileSync('dist/frankys-seasonal-card.js','utf8').replaceAll(
+ "await import('./seasonal-scenes.mjs?v=0.5.4-display')",
  "await Promise.resolve({getSceneURL:(scene,custom)=>custom||(scene==='st_martin'?'/assets/St_Martin_korrigiert.webp':scene==='nikolaus'?'/assets/Nikolaus_ohne_Wasserzeichen_transparent.webp':null),getSceneSoundURL:(scene,custom)=>custom||(scene==='nikolaus'?'/assets/Nikolaus_Mirelo_Ton_15s.mp3':scene==='st_martin'?'/assets/St_Martin_Mirelo_Ton_9s.mp3':null),webpDuration:()=>100})"
 );
 function webpBuffer(){
@@ -164,6 +164,49 @@ for(const id of ['halloween','st_martin','nikolaus','christmas']){
  setNow('2026-11-11T12:15:00');
  timer.callback();
  assert.equal(plays,0,'No automatic appearance is played outside enabled holiday periods');
+}
+
+{
+ const fixture=createController({}, {now:'2026-12-06T12:00:00'});
+ const {controller:ctrl,document,listeners,setNow}=fixture;
+ const entity='binary_sensor.hall_motion',card={isConnected:true,preview:false};
+ const config={display_trigger:true,display_trigger_entity:entity,display_trigger_cooldown:30,
+   seasonal_calendar:{enabled:true}};
+ const appearances=[];
+ ctrl.play=id=>appearances.push(id||ctrl.state.season);
+ ctrl.configure(config);
+ ctrl.setState({enabled:true});
+ document.hidden=false;
+ const motion=()=>ctrl.displayTriggerEdge(card,'off','on');
+ motion();
+ assert.deepEqual(appearances,['nikolaus'],'Trigger follows the annual calendar');
+ setNow('2026-12-06T12:00:29');
+ motion();
+ assert.equal(appearances.length,1,'Trigger is blocked before the cooldown elapses');
+ setNow('2026-12-06T12:00:30');
+ motion();
+ assert.equal(appearances.length,2,'A new edge can play once the cooldown elapses');
+ setNow('2026-12-06T12:01:00');
+ ctrl.busy=true;
+ motion();
+ ctrl.busy=false;
+ assert.equal(appearances.length,2,'Busy scenes drop additional edges');
+ document.hidden=true;
+ motion();
+ setNow('2026-12-06T12:01:11');
+ document.hidden=false;
+ listeners.visibilitychange();
+ assert.equal(appearances.length,2,'A stale wake transition is dropped');
+ setNow('2026-12-06T22:30:00');
+ motion();
+ assert.equal(appearances.length,2,'Automatic triggers respect the time window');
+ setNow('2026-12-07T12:00:00');
+ ctrl.configure({...config,santa_schedule_start:'18:00',christkind_enabled:true});
+ motion();
+ assert.equal(appearances.at(-1),'christkind','Trigger picks a Christmas figure inside its own time window');
+ ctrl.configure({...config,display_trigger_entity:'invalid',display_trigger_cooldown:999999});
+ assert.equal(ctrl.config.display_trigger_entity,'');
+ assert.equal(ctrl.config.display_trigger_cooldown,86400);
 }
 
 async function playbackTests(){

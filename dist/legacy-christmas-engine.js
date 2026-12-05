@@ -14,6 +14,7 @@ if (customElements.get('frankys-christmas-card')) return;
 /* HACS installs the bundled animation alongside the JS. Manual installs may override video. */
 var HACS_VIDEO='/local/community/frankys-stuff-christmas-card/sleigh.webm';
 var HACS_IOS_VIDEO='/local/community/frankys-stuff-christmas-card/sleigh-ipad.webp';
+var HACS_LIGHT_VIDEO='/local/community/frankys-stuff-christmas-card/assets/sleigh-lite.webp';
 var HACS_SOUND='/local/community/frankys-stuff-christmas-card/santa.mp3';
 var HACS_BELLS='/local/community/frankys-stuff-christmas-card/bells.mp3';
 
@@ -246,6 +247,7 @@ class FrankysChristmasCard extends HTMLElement {
      layout_mode:['auto','compact','comfortable'].indexOf(raw.layout_mode)!==-1?raw.layout_mode:'auto',
      video:raw.video===false||raw.video===null?'':(cleanUrl(raw.video)||HACS_VIDEO),
      ios_video:raw.ios_video===false||raw.ios_video===null?'':(cleanUrl(raw.ios_video)||((typeof raw.video==='string'&&cleanUrl(raw.video))?'':HACS_IOS_VIDEO)),
+     performance_mode:raw.performance_mode===true,
      sound:raw.sound===false||raw.sound===null?'':(cleanUrl(raw.sound)||HACS_SOUND),
      bells:raw.bells===false||raw.bells===null?'':(cleanUrl(raw.bells)||HACS_BELLS),
      fallback:cleanUrl(raw.fallback),
@@ -499,7 +501,8 @@ class FrankysChristmasCard extends HTMLElement {
    var vehicle=document.createElement('div');vehicle.style.cssText='position:absolute;left:0;top:34%;pointer-events:none;animation:fc-flight '+c.duration+'s linear forwards;width:'+Math.round(Math.min(850,innerWidth*c.width_percent/100))+'px;';
    var img=document.createElement('img');img.alt='';img.style.cssText='display:block;width:100%;height:auto';
    img.src=c.fallback||'data:image/svg+xml;charset=UTF-8,'+encodeURIComponent(FALLBACK_SVG);
-   if(c.video && prefersAppleWebP() && c.ios_video){
+   var useLightVideo=c.performance_mode&&c.video===HACS_VIDEO&&c.ios_video===HACS_IOS_VIDEO;
+   if(useLightVideo||(c.video&&prefersAppleWebP()&&c.ios_video)){
      /* The WebM alpha channel is ignored in some Safari builds; use our
         pre-matted animated WebP rather than a live green-screen filter. */
      var appleFrame=document.createElement('img');
@@ -509,8 +512,11 @@ class FrankysChristmasCard extends HTMLElement {
      appleFrame.onload=function(){
        if(self._stage===stage || !self._stage) {img.style.display='none';appleFrame.style.display='block';}
      };
-     appleFrame.onerror=function(){appleFrame.style.display='none';img.style.display='block';};
-     appleFrame.src=c.ios_video;
+     appleFrame.onerror=function(){
+       if(useLightVideo&&appleFrame.getAttribute('src')===HACS_LIGHT_VIDEO){appleFrame.src=c.ios_video;return;}
+       appleFrame.style.display='none';img.style.display='block';
+     };
+     appleFrame.src=useLightVideo?HACS_LIGHT_VIDEO:c.ios_video;
      vehicle.appendChild(appleFrame);
    } else if(c.video){
      var vid=document.createElement('video');
@@ -524,10 +530,12 @@ class FrankysChristmasCard extends HTMLElement {
      vehicle.appendChild(vid);this._video=vid;
    }
    vehicle.appendChild(img);
-   var canvas=document.createElement('canvas');canvas.width=innerWidth;canvas.height=innerHeight;
+   var scale=c.performance_mode?0.5:1;
+   var canvas=document.createElement('canvas');canvas.width=Math.ceil(innerWidth*scale);canvas.height=Math.ceil(innerHeight*scale);
    canvas.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
    stage.appendChild(sheet);stage.appendChild(canvas);stage.appendChild(vehicle);document.body.appendChild(stage);
    this._stage=stage;this._canvas=canvas;this._ctx=canvas.getContext('2d');
+   if(this._ctx&&scale!==1)this._ctx.scale(scale,scale);
    this._particles=[];this._particleTime=0;this._startTime=performance.now();this._alive=true;
    if(this._video){try{var p=this._video.play();if(p&&p.catch)p.catch(function(){self._video&&self._video.pause();img.style.display='block';if(self._video)self._video.style.display='none';});}catch(e){img.style.display='block';}}
    if(this._ctx)this._raf=requestAnimationFrame(function(t){self._dust(t,vehicle);});
@@ -550,10 +558,11 @@ class FrankysChristmasCard extends HTMLElement {
    if(!this._alive||!this._ctx||!this._canvas)return;
    if(now-this._particleTime<35){var self=this;this._raf=requestAnimationFrame(function(t){self._dust(t,vehicle);});return;}
    this._particleTime=now;
-   var ctx=this._ctx,c=this._canvas,rect=vehicle.getBoundingClientRect();
-   ctx.clearRect(0,0,c.width,c.height);
-   if(rect.right>0&&rect.left<c.width&&this._particles.length<110){
-     for(var n=0;n<3;n++)this._particles.push({x:rect.left+12+Math.random()*16,y:rect.top+rect.height*.76+(Math.random()-.5)*22,vx:-1-Math.random()*2,vy:(Math.random()-.5),age:0,life:22+Math.random()*36,size:.8+Math.random()*2});
+   var ctx=this._ctx,c=this._canvas,rect=vehicle.getBoundingClientRect(),low=this._config.performance_mode;
+   var width=c.width*(low?2:1),height=c.height*(low?2:1);
+   ctx.clearRect(0,0,width,height);
+   if(rect.right>0&&rect.left<width&&this._particles.length<(low?55:110)){
+     for(var n=0;n<(low?2:3);n++)this._particles.push({x:rect.left+12+Math.random()*16,y:rect.top+rect.height*.76+(Math.random()-.5)*22,vx:-1-Math.random()*2,vy:(Math.random()-.5),age:0,life:22+Math.random()*36,size:.8+Math.random()*2});
    }
    for(var i=this._particles.length-1;i>=0;i--){
      var p=this._particles[i];p.x+=p.vx;p.y+=p.vy;p.age++;
