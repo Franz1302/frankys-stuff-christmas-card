@@ -110,3 +110,31 @@ jobs:
             exit 0
           fi
           gh release create v0.6.0 --target "$GITHUB_SHA" --title "Franky's Seasonal Fun Card v0.6.0" --notes-file RELEASE_NOTES_V060.md --latest
+
+  publish_v061:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[publish v0.6.1]')
+    needs: validate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify the release inputs
+        run: |
+          grep -F "const VERSION='0.6.1'" dist/frankys-seasonal-card.js
+          test -s RELEASE_NOTES_V061.md
+          for variant in Fehlstart 31-Finale; do
+            test -s "dist/assets/Silvester-${variant}.webp"
+            test -s "dist/assets/Silvester-${variant}.mp3"
+          done
+          sha256sum --check scripts/silvester-v060.sha256
+      - name: Publish v0.6.1 on GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if gh release view v0.6.1 >/dev/null 2>&1; then
+            echo 'Release v0.6.1 already exists.'
+            exit 0
+          fi
+          gh release create v0.6.1 --target "$GITHUB_SHA" --title "Franky's Seasonal Fun Card v0.6.1" --notes-file RELEASE_NOTES_V061.md --latest
