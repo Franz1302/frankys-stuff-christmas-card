@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.6.2 — Marketplace catalog preparation
+
+- Update the Marketplace installation instructions and enable every HACS validation check. Use the standard Marketplace media URLs for Christ Child on fresh installations. Display behavior and media are unchanged.
+
 ## v0.6.1 — Silvester display size
 
 - Center both Silvester clips at half the screen width and height. The media, original audio, and schedule are unchanged.

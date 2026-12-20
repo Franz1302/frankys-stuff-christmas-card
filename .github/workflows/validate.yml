@@ -56,9 +56,6 @@ jobs:
         uses: hacs/action@main
         with:
           category: plugin
-          # The HACS image checker sometimes reads the previous published release
-          # instead of this release candidate; README image is verified above.
-          ignore: images
 
   publish_v054:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[publish v0.5.4]')
@@ -138,3 +135,31 @@ jobs:
             exit 0
           fi
           gh release create v0.6.1 --target "$GITHUB_SHA" --title "Franky's Seasonal Fun Card v0.6.1" --notes-file RELEASE_NOTES_V061.md --latest
+
+  publish_v062:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[publish v0.6.2]')
+    needs: validate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify the release inputs
+        run: |
+          grep -F "const VERSION='0.6.2'" dist/frankys-seasonal-card.js
+          test -s RELEASE_NOTES_V062.md
+          for variant in Fehlstart 31-Finale; do
+            test -s "dist/assets/Silvester-${variant}.webp"
+            test -s "dist/assets/Silvester-${variant}.mp3"
+          done
+          sha256sum --check scripts/silvester-v060.sha256
+      - name: Publish v0.6.2 on GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if gh release view v0.6.2 >/dev/null 2>&1; then
+            echo 'Release v0.6.2 already exists.'
+            exit 0
+          fi
+          gh release create v0.6.2 --target "$GITHUB_SHA" --title "Franky's Seasonal Fun Card v0.6.2" --notes-file RELEASE_NOTES_V062.md --latest

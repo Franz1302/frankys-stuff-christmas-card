@@ -3,7 +3,7 @@
  * installed Christmas Card (no changes to its published source).
  * Halloween reuses the original Marshmallow v0.2.2 animation and audio.
  */
-const VERSION='0.6.1';
+const VERSION='0.6.2';
 const STORAGE='frankys-seasonal/controller/v1';
 const PLAN='frankys-seasonal/daily-plan/v1';
 const CONFIG_CACHE='frankys-seasonal/calendar-config/v1';
@@ -13,7 +13,7 @@ const FIGURE_CHOICE_KEY='frankys-seasonal/figure-choice/v1';
 const FIGURE_MODES=['santa','christkind','both'];
 const TRIGGER_ENTITY=/^(binary_sensor|switch|light|input_boolean)\.[a-z0-9_]+$/;
 const MAX_TRIGGER_WAKE_DELAY=10000;
-const CHRISTKIND_LIGHT='/hacsfiles/frankys-stuff-christmas-card/assets/christkind-lite.webp';
+const CHRISTKIND_LIGHT='/local/community/frankys-stuff-christmas-card/assets/christkind-lite.webp';
 function storedFigureChoice(){
  try{const choice=localStorage.getItem(FIGURE_CHOICE_KEY);return FIGURE_MODES.includes(choice)?choice:null;}
  catch(e){return null;}
@@ -41,7 +41,7 @@ const DEFAULT={
  santa_enabled:true,santa_sound_enabled:true,santa_schedule_mode:'',santa_schedule_start:'',santa_schedule_end:'',santa_interval_minutes:0,
  christkind_enabled:false,christkind_sound_enabled:true,christkind_schedule_mode:'daily',christkind_schedule_start:'09:00',christkind_schedule_end:'22:00',christkind_interval_minutes:60,
  christkind_duration:15,christkind_size:100,christkind_volume:.8,
- christkind_video:'/hacsfiles/frankys-stuff-christmas-card/assets/christkind_lipsync_transparent.webm',christkind_ios_video:'/hacsfiles/frankys-stuff-christmas-card/assets/christkind_lipsync_safari.webp',christkind_ios_audio:'/hacsfiles/frankys-stuff-christmas-card/assets/christkind_lipsync_safari.mp3',
+ christkind_video:'/local/community/frankys-stuff-christmas-card/assets/christkind_lipsync_transparent.webm',christkind_ios_video:'/local/community/frankys-stuff-christmas-card/assets/christkind_lipsync_safari.webp',christkind_ios_audio:'/local/community/frankys-stuff-christmas-card/assets/christkind_lipsync_safari.mp3',
  halloween_fps:30,halloween_particles:40,halloween_size:1,halloween_direction:'left',
  halloween_render_scale:.75,halloween_volume:.85,halloween_laugh_volume:1,
  halloween_pop_volume:1,halloween_bubbles_volume:1,
@@ -667,7 +667,7 @@ class SeasonalController{
    return this.marshPromise;
  }
  async prepareImageSceneAudio(){
-   const scenes=await import('./seasonal-scenes.mjs?v=0.6.1');
+   const scenes=await import('./seasonal-scenes.mjs?v=0.6.2');
    const scene=this.state.season==='silvester'?silvesterSceneForDate(new Date()):this.state.season;
    if(this.state.sound&&(scene==='nikolaus'||scene==='silvester_failed'||scene==='silvester_finale')){
      const url=scenes.getSceneSoundURL(scene,this.config[scene+'_sound_url']);
@@ -675,7 +675,7 @@ class SeasonalController{
    }
  }
  async playImageScene(scene,token){
-   const scenes=await import('./seasonal-scenes.mjs?v=0.6.1');
+   const scenes=await import('./seasonal-scenes.mjs?v=0.6.2');
    if(this.generation!==token)return null;
    const c=this.config;
    const soundURL=this.state.sound&&(scene==='nikolaus'||scene==='silvester_failed'||scene==='silvester_finale')?
