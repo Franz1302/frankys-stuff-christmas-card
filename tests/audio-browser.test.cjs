@@ -32,7 +32,18 @@ const pageHtml=`<!DOCTYPE html><html><head><meta charset="utf-8"></head><body>
 const types={'.js':'application/javascript','.mjs':'application/javascript','.mp3':'audio/mpeg','.webm':'video/webm','.webp':'image/webp','.glb':'model/gltf-binary'};
 const server=http.createServer((req,res)=>{
  const pathname=new URL(req.url,'http://localhost').pathname;
- if(pathname==='/'){res.writeHead(200,{'Content-Type':'text/html'});return res.end(pageHtml);}
+ // A first Marketplace install can have /local, but not the startup-only /hacsfiles alias.
+ const firstMarketplaceInstall=req.headers['x-seasonal-marketplace-first-install']==='1';
+ if(firstMarketplaceInstall&&pathname.startsWith('/hacsfiles/')){res.writeHead(404);return res.end('legacy alias not registered');}
+ if(pathname==='/'){
+  res.writeHead(200,{'Content-Type':'text/html'});
+  if(firstMarketplaceInstall)
+   return res.end(pageHtml.replace('/dist/frankys-christmas-card.js','/local/community/frankys-stuff-christmas-card/frankys-christmas-card.js'));
+  if(req.headers['x-seasonal-legacy-route']==='1')
+   return res.end(pageHtml.replace('/dist/frankys-christmas-card.js','/hacsfiles/frankys-stuff-christmas-card/frankys-christmas-card.js')
+    .replace("document.createElement('frankys-seasonal-card')","document.createElement('frankys-christmas-card')"));
+  return res.end(pageHtml);
+ }
  if(pathname==='/favicon.ico'){res.writeHead(204);return res.end();}
  let base=root,name=pathname;
  const testPrefix=['/local/seasonal-calendar-test/','/seasonal-calendar-test/'].find(path=>pathname.startsWith(path));
@@ -183,12 +194,71 @@ async function checkDisplayPlayback(browser,url){
  }finally{await context.close();}
 }
 
+async function checkMarketplaceFirstInstall(browser,url){
+ const safari='Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.6 Safari/605.1.15';
+ const cases=[
+  {name:'Christkind WebM',file:'christkind_lipsync_transparent.webm',options:{}},
+  {name:'Christkind Safari fallback',file:'christkind_lipsync_safari.webp',options:{userAgent:safari},audio:'christkind_lipsync_safari.mp3'},
+  {name:'Christkind lightweight WebP',file:'christkind-lite.webp',options:{},performance:true},
+ ];
+ for(const sample of cases){
+  const context=await browser.newContext({...sample.options,extraHTTPHeaders:{'x-seasonal-marketplace-first-install':'1'}});
+  try{
+   const page=await context.newPage();
+   await page.goto(url);
+   await page.waitForFunction(()=>window.testReady===true);
+   await page.evaluate(performance=>window.testCard.setConfig({season:'christmas',christkind_enabled:true,performance_mode:performance}),!!sample.performance);
+   const card=page.locator('frankys-seasonal-card');
+   await card.locator('#options').click();
+   if(!sample.audio)await card.locator('#sound').click();
+   const media=page.waitForResponse(response=>new URL(response.url()).pathname.endsWith('/'+sample.file));
+   const soundtrack=sample.audio?page.waitForResponse(response=>new URL(response.url()).pathname.endsWith('/'+sample.audio)):null;
+   await card.locator('#test-christkind').click();
+   const checkResponse=async response=>{
+    const location=new URL(response.url()).pathname;
+    assert.equal(response.status(),200,sample.name+' failed to load '+location);
+    assert(location.startsWith('/local/community/frankys-stuff-christmas-card/'),sample.name+' must not depend on the legacy alias');
+   };
+   await checkResponse(await media);
+   if(soundtrack)await checkResponse(await soundtrack);
+   await page.waitForFunction(()=>{
+    const image=window.__frankysSeasonalController.christkindMedia;
+    return image?.tagName==='VIDEO'?image.readyState>=2:image?.naturalWidth>0;
+   });
+   await card.locator('#stop').click();
+  }finally{await context.close();}
+ }
+ console.log('OK: first Marketplace install serves the Christkind WebM, full and lightweight WebP, and soundtrack without /hacsfiles');
+ const legacyPrefix='/hacsfiles/frankys-stuff-christmas-card/';
+ const legacy=await browser.newContext({extraHTTPHeaders:{'x-seasonal-legacy-route':'1'}});
+ try{
+  const page=await legacy.newPage(),requests=[];
+  page.on('response',response=>requests.push([new URL(response.url()).pathname,response.status()]));
+  await page.goto(url);
+  await page.waitForFunction(()=>window.testReady===true);
+  const oldMedia=legacyPrefix+'assets/christkind_lipsync_transparent.webm';
+  await page.evaluate(media=>window.testCard.setConfig({type:'custom:frankys-christmas-card',
+   season:'christmas',christkind_enabled:true,christkind_video:media}),oldMedia);
+  const card=page.locator('frankys-christmas-card');
+  await card.locator('#options').click();
+  await card.locator('#sound').click();
+  const response=page.waitForResponse(item=>new URL(item.url()).pathname===oldMedia);
+  await card.locator('#test-christkind').click();
+  assert.equal((await response).status(),200,'Explicit old Christkind media path still works');
+  await page.waitForFunction(()=>window.__frankysSeasonalController.christkindMedia?.readyState>=2);
+  assert(requests.some(([file,status])=>file===legacyPrefix+'frankys-christmas-card.js'&&status===200),'Old HACS entry remains loadable');
+  await card.locator('#stop').click();
+ }finally{await legacy.close();}
+ console.log('OK: legacy /hacsfiles entry, old custom card alias, and explicitly configured historic media still load');
+}
+
 (async()=>{
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  let browser;
  try{
   browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH,
    args:['--no-sandbox','--autoplay-policy=user-gesture-required']});
+  await checkMarketplaceFirstInstall(browser,'http://127.0.0.1:'+server.address().port+'/');
   const profiles=[
    {name:'desktop',width:1280,height:800,isMobile:false},
    {name:'tablet',width:768,height:1024,isMobile:true},

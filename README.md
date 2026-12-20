@@ -1,8 +1,8 @@
 # Franky's Seasonal Fun Card
 
-**Formerly Franky's Christmas Card.** Seasonal overlay animations for Home Assistant dashboards. Christmas, Halloween, St. Martin and a St. Nicholas scene with synchronized sound share one schedule and a compact customizable control card.
+**Formerly Franky's Christmas Card.** Seasonal overlay animations for Home Assistant dashboards. Christmas, Halloween, St. Martin, St. Nicholas and Silvester animations with sound share one schedule and a compact customizable control card.
 
-![Franky's Seasonal Fun Card preview](assets/preview.jpg)
+![Franky's Seasonal Fun Card preview](https://raw.githubusercontent.com/Franz1302/frankys-stuff-christmas-card/v0.6.1/assets/preview.jpg)
 
 ## Existing Christmas Card users — important
 
@@ -14,7 +14,7 @@ If you previously installed a separate Seasonal beta resource under `/local/fran
 
 ## New installation
 
-In HACS, add **Dashboard** custom repository `https://github.com/Franz1302/frankys-stuff-christmas-card` and install **Franky's Seasonal Fun Card**.
+In **Settings → Marketplace** (or HACS on older Home Assistant versions), add this custom repository under **Dashboard**: `https://github.com/Franz1302/frankys-stuff-christmas-card` and install **Franky's Seasonal Fun Card**.
 
 Add a card:
 
