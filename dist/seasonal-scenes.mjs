@@ -1,6 +1,8 @@
 const SCENES=Object.freeze({
  st_martin:new URL('./assets/St_Martin_korrigiert.webp',import.meta.url).href,
  nikolaus:new URL('./assets/Nikolaus_ohne_Wasserzeichen_transparent.webp',import.meta.url).href,
+ silvester_failed:new URL('./assets/Silvester-Fehlstart.webp',import.meta.url).href,
+ silvester_finale:new URL('./assets/Silvester-31-Finale.webp',import.meta.url).href,
 });
 const LIGHT_SCENES=Object.freeze({
  st_martin:new URL('./assets/st-martin-lite.webp',import.meta.url).href,
@@ -10,6 +12,8 @@ const LIGHT_SCENES=Object.freeze({
 const SOUNDS=Object.freeze({
  st_martin:new URL('./assets/St_Martin_Mirelo_Ton_9s.mp3',import.meta.url).href,
  nikolaus:new URL('./assets/Nikolaus_Mirelo_Ton_15s.mp3',import.meta.url).href,
+ silvester_failed:new URL('./assets/Silvester-Fehlstart.mp3',import.meta.url).href,
+ silvester_finale:new URL('./assets/Silvester-31-Finale.mp3',import.meta.url).href,
 });
 
 export function getSceneURL(scene,customURL,performanceMode=false){

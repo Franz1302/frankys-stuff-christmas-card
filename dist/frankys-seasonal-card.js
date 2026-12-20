@@ -3,7 +3,7 @@
  * installed Christmas Card (no changes to its published source).
  * Halloween reuses the original Marshmallow v0.2.2 animation and audio.
  */
-const VERSION='0.5.5';
+const VERSION='0.6.0';
 const STORAGE='frankys-seasonal/controller/v1';
 const PLAN='frankys-seasonal/daily-plan/v1';
 const CONFIG_CACHE='frankys-seasonal/calendar-config/v1';
@@ -19,13 +19,14 @@ function storedFigureChoice(){
  catch(e){return null;}
 }
 const SCHEDULE=['daily','hourly','1-2','3-8','5-10','10-20','custom'];
-const SCENES=['christmas','halloween','st_martin','nikolaus'];
-const HOLIDAY_ORDER=['halloween','st_martin','nikolaus','christmas'];
+const SCENES=['christmas','halloween','st_martin','nikolaus','silvester'];
+const HOLIDAY_ORDER=['halloween','st_martin','nikolaus','christmas','silvester'];
 const DEFAULT_HOLIDAYS={
  halloween:{enabled:true,start:'10-25',end:'10-31'},
  st_martin:{enabled:true,start:'11-08',end:'11-11'},
  nikolaus:{enabled:true,start:'12-01',end:'12-06'},
  christmas:{enabled:true,start:'12-07',end:'12-26'},
+ silvester:{enabled:true,start:'12-27',end:'12-31'},
 };
 const DEFAULT={
  type:'custom:frankys-seasonal-card',title:"Franky's Seasonal Fun Card",season:'christmas',
@@ -167,6 +168,12 @@ function legacyChristmasInstalledHere(){
 function dismissMigrationNotice(){try{localStorage.setItem(MIGRATION_NOTE,'dismissed')}catch(e){}}
 function save(st){try{localStorage.setItem(STORAGE,JSON.stringify(st))}catch{}}
 function dayKey(date){return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`}
+function silvesterSceneForDate(date){
+ // The device's local civil date, not UTC.
+ if(date.getMonth()!==11)return null;
+ const day=date.getDate();
+ return day===31?'silvester_finale':day>=27&&day<=30?'silvester_failed':null;
+}
 function annualDay(date){return (date.getMonth()+1)*100+date.getDate()}
 function inAnnualRange(date,start,end){
  const current=annualDay(date),from=Number(start.slice(0,2))*100+Number(start.slice(3)),to=Number(end.slice(0,2))*100+Number(end.slice(3));
@@ -329,24 +336,24 @@ class SeasonalController{
  this.figureScheduleAt={santa:null,christkind:null};this.figureScheduleSignature={};this.pendingFigures=new Set();this.lastFigure=null;this.activeFigure=null;
  this.christkindStage=null;this.christkindMedia=null;this.christkindAudio=null;this.christkindRaf=0;
    this.wired=false;
-   const resumeNikolaus=()=>{
-     if(!document.hidden&&this.state.season==='nikolaus'&&this.state.sound&&
+   const resumeImageSceneAudio=()=>{
+     if(!document.hidden&&(this.state.season==='nikolaus'||this.state.season==='silvester')&&this.state.sound&&
        (this.state.enabled||this.nikolausAudio.active))void this.nikolausAudio.resume();
    };
    this.onVisible=()=>{
      if(document.hidden)this.stop();
      else{
        this.syncCalendar();
-       resumeNikolaus();
+       resumeImageSceneAudio();
        this.runDisplayTrigger();
      }
      this.schedule();
    };
    document.addEventListener('visibilitychange',this.onVisible);
    window.addEventListener('pageshow',event=>{if(event.persisted)this.onVisible();});
-   window.addEventListener('focus',resumeNikolaus);
+   window.addEventListener('focus',resumeImageSceneAudio);
    const unlock=event=>{
-     if(event.isTrusted&&!document.hidden&&((this.state.season==='nikolaus'&&this.state.sound)||
+     if(event.isTrusted&&!document.hidden&&(((this.state.season==='nikolaus'||this.state.season==='silvester')&&this.state.sound)||
         (this.config.seasonal_calendar.enabled&&this.config.seasonal_calendar.holidays.nikolaus.enabled&&this.state.sound_christmas)))
        this.nikolausAudio.unlock();
    };
@@ -414,7 +421,7 @@ class SeasonalController{
    if(prev.season!==next.season || (prev.enabled&&!next.enabled))this.stop();
    if(prev.enabled&&!next.enabled)this.pendingTrigger=null;
    if(prev.sound&&!next.sound)this.nikolausAudio.stop();
-   if(values.season==='nikolaus'&&next.sound&&navigator.userActivation?.isActive)this.nikolausAudio.unlock();
+   if((values.season==='nikolaus'||values.season==='silvester')&&next.sound&&navigator.userActivation?.isActive)this.nikolausAudio.unlock();
    this.silenceLegacyChristmas();this.schedule();this.changed();
    if(prev.season!==next.season && next.season==='halloween')void this.ensureMarshmallow().catch(e=>console.warn('[Seasonal] preload',e));
    return true;
@@ -423,7 +430,7 @@ class SeasonalController{
    if(!this.config.seasonal_calendar.enabled)return null;
    for(const id of HOLIDAY_ORDER){
      const holiday=this.config.seasonal_calendar.holidays[id];
-     if(holiday.enabled&&inAnnualRange(date,holiday.start,holiday.end))return {id,season:id};
+     if(holiday.enabled&&(id!=='silvester'||silvesterSceneForDate(date))&&inAnnualRange(date,holiday.start,holiday.end))return {id,season:id};
    }
    return null;
  }
@@ -506,6 +513,12 @@ class SeasonalController{
      interval_minutes:c.christkind_interval_minutes,duration:c.christkind_duration
    };
  }
+ calendarAllowsNonChristmas(date=new Date()){
+    if(this.state.season!=='silvester')return !this.config.seasonal_calendar.enabled||!!this.holidayForDate(date);
+    if(!silvesterSceneForDate(date))return false;
+    if(!this.config.seasonal_calendar.enabled||this.state.manual_date===dayKey(date))return true;
+    return this.holidayForDate(date)?.season==='silvester';
+ }
  calendarAllowsChristmas(date=new Date()){
    if(!this.config.seasonal_calendar.enabled)return true;
    if(this.state.manual_date===dayKey(date))return true;
@@ -536,7 +549,7 @@ class SeasonalController{
      const preferred=this.lastFigure==='santa'?['christkind','santa']:['santa','christkind'];
      figure=preferred.find(id=>{const cfg=this.figureConfig(id);return cfg.enabled&&isInWindow(cfg);});
      if(!figure)return;
-   }else if(!isInWindow(this.state)||(c.seasonal_calendar.enabled&&!this.holidayForDate(now))||
+   }else if(!isInWindow(this.state)||!this.calendarAllowsNonChristmas(now)||
      (this.state.season==='halloween'&&!c.halloween_overlay))return;
    this.lastTriggerAt=ms;
    void this.play(figure);
@@ -653,17 +666,21 @@ class SeasonalController{
    }
    return this.marshPromise;
  }
- async prepareNikolausAudio(){
-   const scenes=await import('./seasonal-scenes.mjs?v=0.5.5');
-   if(this.state.season==='nikolaus'&&this.state.sound)
-     this.nikolausAudio.prepare(scenes.getSceneSoundURL('nikolaus',this.config.nikolaus_sound_url));
+ async prepareImageSceneAudio(){
+   const scenes=await import('./seasonal-scenes.mjs?v=0.6.0');
+   const scene=this.state.season==='silvester'?silvesterSceneForDate(new Date()):this.state.season;
+   if(this.state.sound&&(scene==='nikolaus'||scene==='silvester_failed'||scene==='silvester_finale')){
+     const url=scenes.getSceneSoundURL(scene,this.config[scene+'_sound_url']);
+     if(url)this.nikolausAudio.prepare(url);
+   }
  }
  async playImageScene(scene,token){
-   const scenes=await import('./seasonal-scenes.mjs?v=0.5.5');
+   const scenes=await import('./seasonal-scenes.mjs?v=0.6.0');
    if(this.generation!==token)return null;
    const c=this.config;
-   const nikolausTrack=scene==='nikolaus'&&this.state.sound?
-     this.nikolausAudio.prepare(scenes.getSceneSoundURL(scene,c.nikolaus_sound_url)):null;
+   const soundURL=this.state.sound&&(scene==='nikolaus'||scene==='silvester_failed'||scene==='silvester_finale')?
+     scenes.getSceneSoundURL(scene,c[scene+'_sound_url']):null;
+   const track=soundURL?this.nikolausAudio.prepare(soundURL):null;
    const url=scenes.getSceneURL(scene,c[scene+'_url'],c.performance_mode);
    if(!url)throw Error(`Scene asset is not available: ${scene}`);
    const response=await fetch(url);
@@ -685,7 +702,7 @@ class SeasonalController{
    image.src=this.imageURL;
    await loaded;
    if(this.generation!==token)return null;
-   if(this.state.sound&&nikolausTrack)this.nikolausAudio.play(nikolausTrack,c.nikolaus_volume);
+   if(this.state.sound&&track)this.nikolausAudio.play(track,scene==='nikolaus'?c.nikolaus_volume:.8);
    if(this.state.sound&&scene==='st_martin'){
      const soundURL=scenes.getSceneSoundURL(scene,c.st_martin_sound_url);
      if(soundURL && typeof Audio!=='undefined'){
@@ -763,8 +780,10 @@ class SeasonalController{
          if(this.xmas._play()===false)throw Error('Christmas playback could not start');
          this.finish=setTimeout(()=>this.finishFigure(token),(this.config.christmas_duration+.7)*1000);
        }else await this.playChristkind(token);
-     }else if(this.state.season==='st_martin'||this.state.season==='nikolaus'){
-       const duration=await this.playImageScene(this.state.season,token);
+     }else if(this.state.season==='st_martin'||this.state.season==='nikolaus'||this.state.season==='silvester'){
+       // Manual test outside the season may show the failed launch, never the finale.
+       const scene=this.state.season==='silvester'?(silvesterSceneForDate(new Date())||'silvester_failed'):this.state.season;
+       const duration=await this.playImageScene(scene,token);
        if(this.generation!==token)return;
        this.finish=setTimeout(()=>{this.stopImageScene();this.busy=false;this.changed();},duration);
      }else{
@@ -799,10 +818,10 @@ class SeasonalController{
    if(this.timer!==null)clearTimeout(this.timer);
    this.timer=null;
    if(document.hidden)return;
-   if(this.state.enabled&&this.state.sound&&this.state.season==='nikolaus')
-     void this.prepareNikolausAudio().catch(error=>console.warn('[Seasonal] Nikolaus preload failed:',error));
+   if(this.state.enabled&&this.state.sound&&(this.state.season==='nikolaus'||this.state.season==='silvester'))
+     void this.prepareImageSceneAudio().catch(error=>console.warn('[Seasonal] Image scene preload failed:',error));
    const now=new Date(),nowMs=now.getTime();
-   const calendarAt=this.config.seasonal_calendar.enabled?
+   const calendarAt=(this.config.seasonal_calendar.enabled||(this.state.enabled&&this.state.season==='silvester'))?
      new Date(now.getFullYear(),now.getMonth(),now.getDate()+1,0,0,1,0).getTime():null;
    let appearanceAt=null;
    const figureTimes=[];
@@ -824,8 +843,14 @@ class SeasonalController{
      }
    }else{
      this.pendingFigures.clear();
-     if(this.state.enabled&&!(this.state.season==='halloween'&&!this.config.halloween_overlay))
-       appearanceAt=scheduled(now,this.state,this.config);
+     if(this.state.enabled&&!(this.state.season==='halloween'&&!this.config.halloween_overlay)){
+       if(this.state.season==='silvester'){
+         if(this.calendarAllowsNonChristmas(now)){
+           const duration=silvesterSceneForDate(now)==='silvester_finale'?25:10;
+           appearanceAt=scheduled(now,this.state,this.config,PLAN+'/silvester',duration);
+         }
+       }else appearanceAt=scheduled(now,this.state,this.config);
+     }
    }
    const candidates=[appearanceAt,calendarAt,...figureTimes].filter(x=>x!==null&&Number.isFinite(x));
    if(!candidates.length)return;
@@ -848,7 +873,7 @@ class SeasonalController{
        const clock=String(dt.getHours()).padStart(2,'0')+':'+String(dt.getMinutes()).padStart(2,'0');
        if(appearanceAt!==null&&dtMs>=appearanceAt&&this.state.enabled&&!document.hidden&&
           mins(clock)>=mins(this.state.start)&&mins(clock)<mins(this.state.end)&&
-          (!this.config.seasonal_calendar.enabled||this.holidayForDate(dt))&&
+          this.calendarAllowsNonChristmas(dt)&&
           !(this.state.season==='halloween'&&!this.config.halloween_overlay))void this.play();
      }
      this.schedule();
@@ -984,7 +1009,7 @@ class FrankysSeasonalCard extends HTMLElement{
    const preview=this.stateNeedsPreview();
    const optionsOpen=this.shadowRoot.getElementById('options')?.getAttribute('aria-expanded')==='true';
    const calendarOpen=this.shadowRoot.getElementById('calendar-details')?.open===true;
-   const calendarLabels={halloween:'Halloween',st_martin:'St. Martin',nikolaus:tr('Nikolaus','St. Nicholas'),christmas:tr('Weihnachten','Christmas')};
+   const calendarLabels={halloween:'Halloween',st_martin:'St. Martin',nikolaus:tr('Nikolaus','St. Nicholas'),christmas:tr('Weihnachten','Christmas'),silvester:tr('Silvester','New Year’s Eve')};
    const calendarRows=HOLIDAY_ORDER.map(id=>{
      const holiday=this.config.seasonal_calendar.holidays[id];
      const format=value=>value.slice(3)+'.'+value.slice(0,2);
@@ -1008,6 +1033,7 @@ class FrankysSeasonalCard extends HTMLElement{
          <button type="button" data-season="halloween">Halloween</button>
          <button type="button" data-season="st_martin">St. Martin</button>
          <button type="button" data-season="nikolaus">${tr('Nikolaus','St. Nicholas')}</button>
+          <button type="button" data-season="silvester">${tr('Silvester','New Year’s Eve')}</button>
        </div>
      </div>
      <div class="buttons"><button type="button" id="toggle"></button><button type="button" id="sound"></button><button type="button" id="test"></button><button type="button" id="stop"></button></div>
@@ -1133,7 +1159,7 @@ class FrankysSeasonalCard extends HTMLElement{
    if(!this.config)return;
    const $=id=>this.shadowRoot.getElementById(id);
    if(!$('season')){this.render(true);return;}
-   const s=ctrl.state,scene=({christmas:tr('Weihnachten','Christmas'),halloween:'Halloween',st_martin:'St. Martin',nikolaus:tr('Nikolaus','St. Nicholas')})[s.season];
+   const s=ctrl.state,scene=({christmas:tr('Weihnachten','Christmas'),halloween:'Halloween',st_martin:'St. Martin',nikolaus:tr('Nikolaus','St. Nicholas'),silvester:tr('Silvester','New Year’s Eve')})[s.season];
    // Do not destroy buttons or open menus during repeated HA hass updates.
    const currentPreview=!!$('preview');
    if(currentPreview!==this.stateNeedsPreview()){this.render(true);return;}
@@ -1215,7 +1241,7 @@ class FrankysSeasonalEditor extends HTMLElement{
    const expanded=[...this.shadowRoot.querySelectorAll('details')].flatMap((node,i)=>node.open?[i]:[]);
    const choiceLabel=(key,value)=>{
      if(key==='display_mode')return ({normal:tr('Normal – gesamte Karte','Normal – full card'),compact:tr('Kompakt – Status und Optionen','Compact – status and options'),hidden:tr('Versteckt – nur Animationen','Hidden – animations only')})[value]||String(value);
-     if(key==='season')return ({christmas:tr('Weihnachten','Christmas'),halloween:'Halloween',st_martin:'St. Martin',nikolaus:tr('Nikolaus','St. Nicholas')})[value]||String(value);
+     if(key==='season')return ({christmas:tr('Weihnachten','Christmas'),halloween:'Halloween',st_martin:'St. Martin',nikolaus:tr('Nikolaus','St. Nicholas'),silvester:tr('Silvester','New Year’s Eve')})[value]||String(value);
      if(key==='schedule_mode'||key==='santa_schedule_mode'||key==='christkind_schedule_mode')return ({daily:tr('1–10× täglich','1–10 times daily'),hourly:tr('Jede volle Stunde','Every full hour'),'1-2':tr('1–2 Minuten','1–2 minutes'),'3-8':tr('3–8 Minuten','3–8 minutes'),'5-10':tr('5–10 Minuten','5–10 minutes'),'10-20':tr('10–20 Minuten','10–20 minutes'),custom:tr('Eigenes Intervall','Custom interval')})[value]||String(value);
      if(['controls_locked','santa_enabled','santa_sound_enabled','christkind_enabled','christkind_sound_enabled','display_trigger','performance_mode'].includes(key))return String(value)==='true'?tr('Ein','On'):tr('Aus','Off');
      if(key==='halloween_direction')return value==='left'?tr('Links → rechts','Left → right'):tr('Rechts → links','Right → left');
@@ -1243,9 +1269,9 @@ class FrankysSeasonalEditor extends HTMLElement{
    num('display_trigger_cooldown',tr('Wiederholsperre (Sekunden, 0 = aus)','Cooldown (seconds, 0 = off)'),0,86400,1);
    html.push(`<small>${tr('Startet beim Wechsel von Aus auf Ein einen zusätzlichen Auftritt in der erlaubten Zeit. Die Karte muss aktiv und das Dashboard geladen sein.','A change from off to on starts an extra appearance during the allowed hours. The card must be enabled and the dashboard loaded.')}</small></div></details>`);
    html.push(`<details><summary>${tr('Optionaler Jahreskalender','Optional annual calendar')}</summary>`);
-   html.push(`<small>${tr('Die Konfiguration wird mit der HA-Karte gespeichert. Bei überlappenden Bereichen gilt die Reihenfolge Halloween, St. Martin, Nikolaus, Weihnachten. Jahresbereiche können über den Jahreswechsel laufen.','This configuration is saved with the HA card. For overlapping ranges the order is Halloween, St. Martin, St. Nicholas, Christmas. Annual ranges may cross New Year.')}</small>`);
+   html.push(`<small>${tr('Die Konfiguration wird mit der HA-Karte gespeichert. Bei überlappenden Bereichen gilt die Reihenfolge Halloween, St. Martin, Nikolaus, Weihnachten, Silvester. Jahresbereiche können über den Jahreswechsel laufen.','This configuration is saved with the HA card. For overlapping ranges the order is Halloween, St. Martin, St. Nicholas, Christmas, New Year’s Eve. Annual ranges may cross New Year.')}</small>`);
    html.push(`<label>${tr('Automatische Feiertagsauswahl','Automatic holiday selection')}<select data-key="seasonal_calendar_enabled"><option value="true" ${c.seasonal_calendar.enabled?'selected':''}>${tr('Ein','On')}</option><option value="false" ${!c.seasonal_calendar.enabled?'selected':''}>${tr('Aus','Off')}</option></select></label>`);
-   const holidayLabels={halloween:'Halloween',st_martin:'St. Martin',nikolaus:tr('Nikolaus','St. Nicholas'),christmas:tr('Weihnachten','Christmas')};
+   const holidayLabels={halloween:'Halloween',st_martin:'St. Martin',nikolaus:tr('Nikolaus','St. Nicholas'),christmas:tr('Weihnachten','Christmas'),silvester:tr('Silvester','New Year’s Eve')};
    for(const id of HOLIDAY_ORDER){
      const holiday=c.seasonal_calendar.holidays[id];
      const safe=value=>String(value).replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;');
@@ -1364,5 +1390,5 @@ if(!customElements.get('frankys-christmas-card'))customElements.define('frankys-
 if(!customElements.get('frankys-seasonal-card-editor'))customElements.define('frankys-seasonal-card-editor',FrankysSeasonalEditor);
 if(!customElements.get('frankys-seasonal-card'))customElements.define('frankys-seasonal-card',FrankysSeasonalCard);
 window.customCards=window.customCards||[];
-if(!window.customCards.some(x=>x.type==='frankys-seasonal-card'))window.customCards.push({type:'frankys-seasonal-card',name:"Franky's Seasonal Fun Card",description:'Christmas / Halloween overlay with one scheduler and season selection',preview:false});
+if(!window.customCards.some(x=>x.type==='frankys-seasonal-card'))window.customCards.push({type:'frankys-seasonal-card',name:"Franky's Seasonal Fun Card",description:'Seasonal overlays with one scheduler and season selection',preview:false});
 console.info('[Frankys Seasonal Fun] release candidate',VERSION);

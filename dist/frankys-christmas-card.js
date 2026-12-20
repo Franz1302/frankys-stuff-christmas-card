@@ -1,3 +1,3 @@
-/* Franky's Seasonal Fun Card v0.5.5 — HACS entry; old filename retained. */
-import './legacy-christmas-engine.js?v=0.5.5';
-import './frankys-seasonal-card.js?v=0.5.5';
+/* Franky's Seasonal Fun Card v0.6.0 — HACS entry; old filename retained. */
+import './legacy-christmas-engine.js?v=0.6.0';
+import './frankys-seasonal-card.js?v=0.6.0';

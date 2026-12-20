@@ -37,6 +37,7 @@ jobs:
           node tests/cache-busting.test.cjs
           node tests/seasonal-calendar.test.cjs
           node tests/audio-browser.test.cjs
+          node tests/silvester-browser.test.cjs
         env:
           NODE_PATH: ${{ runner.temp }}/browser-tests/node_modules
       - name: Ensure Christmas media and licenses remain available
@@ -81,3 +82,31 @@ jobs:
             'Manual season choice overrides the automatic calendar for the current day.' \
             > /tmp/frankys-v054-release-notes.txt
           gh release create v0.5.4 --target "$GITHUB_SHA" --title "Franky's Seasonal Fun Card v0.5.4" --notes-file /tmp/frankys-v054-release-notes.txt --latest
+
+  publish_v060:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[publish v0.6.0]')
+    needs: validate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify the release inputs
+        run: |
+          grep -F "const VERSION='0.6.0'" dist/frankys-seasonal-card.js
+          test -s RELEASE_NOTES_V060.md
+          for variant in Fehlstart 31-Finale; do
+            test -s "dist/assets/Silvester-${variant}.webp"
+            test -s "dist/assets/Silvester-${variant}.mp3"
+          done
+          sha256sum --check scripts/silvester-v060.sha256
+      - name: Publish v0.6.0 on GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if gh release view v0.6.0 >/dev/null 2>&1; then
+            echo 'Release v0.6.0 already exists.'
+            exit 0
+          fi
+          gh release create v0.6.0 --target "$GITHUB_SHA" --title "Franky's Seasonal Fun Card v0.6.0" --notes-file RELEASE_NOTES_V060.md --latest
