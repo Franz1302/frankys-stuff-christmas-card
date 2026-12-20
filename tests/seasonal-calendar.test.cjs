@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 
 const source=fs.readFileSync('dist/frankys-seasonal-card.js','utf8').replaceAll(
  /await import\('\.\/seasonal-scenes\.mjs\?v=[^']+'\)/g,
- "await Promise.resolve({getSceneURL:(scene,custom)=>custom||(scene==='st_martin'?'/assets/St_Martin_korrigiert.webp':scene==='nikolaus'?'/assets/Nikolaus_ohne_Wasserzeichen_transparent.webp':null),getSceneSoundURL:(scene,custom)=>custom||(scene==='nikolaus'?'/assets/Nikolaus_Mirelo_Ton_15s.mp3':scene==='st_martin'?'/assets/St_Martin_Mirelo_Ton_9s.mp3':null),webpDuration:()=>100})"
+ "await Promise.resolve({getSceneURL:(scene,custom)=>custom||(scene==='st_martin'?'/assets/St_Martin_korrigiert.webp':scene==='nikolaus'?'/assets/Nikolaus_ohne_Wasserzeichen_transparent.webp':scene==='silvester_failed'?'/assets/Silvester-Fehlstart.webp':scene==='silvester_finale'?'/assets/Silvester-31-Finale.webp':null),getSceneSoundURL:(scene,custom)=>custom||(scene==='nikolaus'?'/assets/Nikolaus_Mirelo_Ton_15s.mp3':scene==='st_martin'?'/assets/St_Martin_Mirelo_Ton_9s.mp3':scene==='silvester_failed'?'/assets/Silvester-Fehlstart.mp3':scene==='silvester_finale'?'/assets/Silvester-31-Finale.mp3':null),webpDuration:()=>100})"
 );
 function webpBuffer(){
  const bytes=new Uint8Array(36),view=new DataView(bytes.buffer);
@@ -47,7 +47,7 @@ function createController(config={},options={}){
  vm.runInNewContext(source,context);
  const controller=context.window.__frankysSeasonalController;
  controller.configure({seasonal_calendar:{enabled:true,holidays:{...config}}});
- return {controller,storage,listeners,timers,overlays,requests,audios,document:context.document,setNow(value){now=new Date(value);},get revoked(){return revoked;}};
+ return {controller,storage,listeners,timers,overlays,requests,audios,resolveSilvester:vm.runInNewContext('silvesterSceneForDate',context),document:context.document,setNow(value){now=new Date(value);},get revoked(){return revoked;}};
 }
 
 function holiday(enabled=true,start,end){
@@ -76,6 +76,7 @@ function holiday(enabled=true,start,end){
   st_martin:holiday(true,'11-08','11-11'),
   nikolaus:holiday(true,'12-01','12-06'),
   christmas:holiday(true,'12-07','12-26'),
+  silvester:holiday(true,'12-27','12-31'),
  },'Missing holiday settings receive backward-compatible annual defaults');
 }
 
@@ -234,7 +235,77 @@ async function playbackTests(){
  assert.equal(playable.revoked,2,'Completed playback revokes every temporary URL');
 }
 
+
+async function silvesterTests(){
+ const pre=createController({}, {now:'2026-12-30T12:00:00'});
+ assert.equal(pre.controller.state.season,'silvester');
+ assert.equal(pre.controller.holidayForDate(new Date(2026,11,26)).season,'christmas');
+ assert.equal(pre.controller.holidayForDate(new Date(2027,0,1)),null);
+ pre.document.hidden=false;
+ pre.controller.setState({sound:false});
+ await pre.controller.play();
+ assert.equal(pre.requests.at(-1),'/assets/Silvester-Fehlstart.webp','Failed launch before local December 31');
+ assert.equal(pre.audios.length,0,'Silvester respects sound off');
+ assert.equal(pre.overlays.length,1);
+ assert.equal(await pre.controller.play(),false,'Busy guard prevents overlap');
+ pre.controller.stop();
+ assert.equal(pre.overlays.length,0);
+ assert.equal(pre.revoked,1);
+
+ const finale=createController({}, {now:'2026-12-31T12:00:00'});
+ finale.document.hidden=false;
+ await finale.controller.play();
+ assert.equal(finale.requests.at(-1),'/assets/Silvester-31-Finale.webp');
+ assert.equal(finale.audios.at(-1).src,'/assets/Silvester-31-Finale.mp3');
+ assert.equal(finale.audios.at(-1).played,true);
+ finale.controller.setState({sound:false});
+ assert.equal(finale.audios.at(-1).paused,true,'Muting stops the active soundtrack');
+ const finish=finale.timers.get(finale.controller.finish);
+ finale.timers.delete(finale.controller.finish);
+ finish.callback();
+ assert.equal(finale.overlays.length,0,'Natural finish removes the overlay');
+ assert.equal(finale.revoked,1);
+
+ const jan=createController({}, {now:'2027-01-01T12:00:00'});
+ jan.document.hidden=false;
+ jan.controller.configure({season:'silvester',seasonal_calendar:{enabled:false}});
+ jan.controller.setState({season:'silvester',enabled:true,sound:false,mode:'hourly'});
+ assert.equal(jan.controller.calendarAllowsNonChristmas(new Date(2027,0,1,12)),false);
+ assert.equal(jan.timers.get(jan.controller.timer).ms,43201000,'January 1 has a midnight wake but no appearance slot');
+ await jan.controller.play();
+ assert.equal(jan.requests.at(-1),'/assets/Silvester-Fehlstart.webp','Explicit manual test cannot play finale in January');
+ jan.controller.stop();
+
+ const auto=createController({}, {now:'2026-12-31T11:59:58'});
+ auto.document.hidden=false;
+ auto.controller.setState({enabled:true,sound:false,mode:'hourly'});
+ assert.equal(auto.timers.get(auto.controller.timer).ms,2000);
+ auto.setNow('2026-12-31T12:00:00');
+ const callback=auto.timers.get(auto.controller.timer).callback;
+ auto.timers.delete(auto.controller.timer);
+ callback();
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(auto.requests.at(-1),'/assets/Silvester-31-Finale.webp','Real scheduler dispatch chooses the finale');
+ auto.controller.stop();
+
+ for(const [stamp,expectedClip] of [
+  ['2026-12-26T23:59:59',null],['2026-12-27T00:00:00','silvester_failed'],
+  ['2026-12-30T23:59:59','silvester_failed'],['2026-12-31T00:00:00','silvester_finale'],
+  ['2026-12-31T23:59:59','silvester_finale'],['2027-01-01T00:00:00',null],
+ ]){
+  assert.equal(pre.resolveSilvester(new Date(stamp)),expectedClip,stamp);
+ }
+ if(['Europe/Vienna','Europe/Berlin'].includes(process.env.TZ)){
+  const resolveDate=pre.resolveSilvester;
+  assert.equal(resolveDate(new Date('2026-12-30T22:59:59Z')),'silvester_failed');
+  assert.equal(resolveDate(new Date('2026-12-30T23:00:00Z')),'silvester_finale');
+  assert.equal(resolveDate(new Date('2026-12-31T22:59:59Z')),'silvester_finale');
+  assert.equal(resolveDate(new Date('2026-12-31T23:00:00Z')),null);
+ }
+}
+
 (async()=>{
+ await silvesterTests();
  const scenes=await import('../dist/seasonal-scenes.mjs');
  const asset=fs.readFileSync('dist/assets/St_Martin_korrigiert.webp');
  const assetView=new DataView(asset.buffer,asset.byteOffset,asset.byteLength);
@@ -253,6 +324,10 @@ async function playbackTests(){
  assert.match(source,/object-fit:contain/,'Scene overlay scales without forcing scrollbars');
  assert.match(source,/data-holiday="\$\{id\}"/,'Calendar holiday controls are rendered in the visual editor');
  assert.match(source,/new CustomEvent\('config-changed'/,'Calendar edits persist through Lovelace config-changed events');
+ assert.match(scenes.getSceneURL('silvester_failed'),/assets\/Silvester-Fehlstart\.webp$/);
+ assert.match(scenes.getSceneURL('silvester_finale'),/assets\/Silvester-31-Finale\.webp$/);
+ assert.match(scenes.getSceneSoundURL('silvester_failed'),/assets\/Silvester-Fehlstart\.mp3$/);
+ assert.match(scenes.getSceneSoundURL('silvester_finale'),/assets\/Silvester-31-Finale\.mp3$/);
  assert.match(scenes.getSceneURL('st_martin'),/assets\/St_Martin_korrigiert\.webp$/);
  assert.match(scenes.getSceneURL('nikolaus'),/assets\/Nikolaus_ohne_Wasserzeichen_transparent\.webp$/,'Nikolaus has a bundled scene URL');
  assert.match(scenes.getSceneSoundURL('nikolaus'),/assets\/Nikolaus_Mirelo_Ton_15s\.mp3$/,'Nikolaus has a bundled Mirelo track');

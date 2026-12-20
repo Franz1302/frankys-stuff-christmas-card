@@ -37,3 +37,9 @@
 - `dist/assets/christkind_lipsync_safari.mp3`: 160 kbps MP3 of the original recording's soundtrack, split for animated WebP playback on Safari/iPadOS.
 - Both derived files have the same media/voice licensing and attribution obligations as the original Christkind recording. They are not MIT-licensed.
 - Conversion is reproducible using `bash scripts/build-christkind-safari.sh` with FFmpeg (libvpx-vp9 decoder/libwebp_anim encoder) and Python Pillow.
+
+## New Year's Eve (v0.6.0)
+
+- **Visuals:** Two original cartoon scenes created with Seedance 1.5 in CapCut from the author's story and reference art: `Silvester-Fehlstart.webp` and `Silvester-31-Finale.webp`. The latter retains the CapCut AI marking on the fireworks scene. The converted sequences use alpha for the dashboard overlay; the finale intentionally shows its generated sky from the fireworks section.
+- **Sound:** The two matching MP3 tracks preserve the original audio from the two finished CapCut AI exports, including the continuation edit. The tracks are packaged separately to play in sync with their WebP scenes. This release adds no stock audio or replacement soundtrack and does not license the tracks as standalone stock audio.
+- The repository's MIT source-code license does not apply to the generated visual media or grant broader rights to third-party material.

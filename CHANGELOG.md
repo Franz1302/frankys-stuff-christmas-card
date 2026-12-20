@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.6.0 — New Year's Eve / Silvester
+
+- Add two Silvester appearances: failed launch on December 27–30, then fireworks only on December 31 in the display's local time zone.
+- Use the existing annual calendar, appearance schedule and sound switch. Add a manual Silvester choice without enabling the annual calendar.
+- Keep the existing Christmas figures, HACS resource path and settings unchanged. No automatic Silvester appearance on January 1.
+
 ## v0.5.5 — Display triggers, performance mode and St. Nicholas audio
 
 - Add an optional screen or motion trigger with an entity picker and cooldown. Triggered appearances supplement the existing schedules and respect their active hours and calendar.

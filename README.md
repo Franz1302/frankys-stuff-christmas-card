@@ -24,6 +24,11 @@ type: custom:frankys-seasonal-card
 
 The repository URL retains the original `christmas-card` slug for safe upgrades.
 
+## Version 0.6.0 — New Year's Eve / Silvester
+
+- **Deutsch:** Bei aktivierter automatischer Feiertagsauswahl wählt die Karte vom 27. bis 30. Dezember den Fehlstart und ausschließlich am 31. Dezember das Feuerwerk. Maßgeblich ist das lokale Datum des Anzeigegeräts. Am 1. Januar gibt es keinen automatischen Silvester-Auftritt. Auftrittszeiten und Tonschalter gelten weiter. Ohne Jahreskalender kann „Silvester“ direkt in der Saison-Auswahl gewählt werden. Der Testauftritt zeigt außerhalb des 31. Dezember den Fehlstart.
+- **English:** With automatic holiday selection enabled, the card shows the failed launch on December 27–30 and the fireworks only on local December 31. There is no automatic New Year's scene on January 1. The existing appearance schedule and sound settings still apply. Without the annual calendar, choose “New Year’s Eve” manually. Test appearance shows the failed launch outside December 31.
+
 ## Version 0.5.5 — Display triggers and playback
 
 Open the card's visual editor to configure either setting.
@@ -66,11 +71,11 @@ The dashboard must be loaded for its browser-local scheduler to run; browser sou
 
 ## Features
 
-- **Season** button: manual Christmas, Halloween, St. Martin or St. Nicholas selection; the manual choice overrides the holiday calendar for the current date.
+- **Season** button: manual Christmas, Halloween, St. Martin, St. Nicholas or New Year’s Eve selection; the manual choice overrides the holiday calendar for the current date.
 - Christmas: original Santa sleigh, bell sounds, transparent WebM and iPad/Safari WebP.
 - Halloween: animated 3D marshmallow with walking, turning and bursting into smaller marshmallows, plus individual sounds.
 - St. Martin: transparent animated WebP scene (`dist/assets/St_Martin_korrigiert.webp`) and synchronized Mirelo sound (`dist/assets/St_Martin_Mirelo_Ton_9s.mp3`), trimmed to the animation's 9.25-second duration. Sound follows the existing on/off switch; image, sound path and volume can be overridden in the visual editor.
-- Optional annual holiday calendar, accessible directly in **Options → Annual calendar** in the card, or configurable in the visual editor/YAML. Enable/disable each holiday and configure inclusive yearly `MM-DD` date ranges, including ranges across New Year. On overlaps, priority is Halloween, St. Martin, St. Nicholas, then Christmas.
+- Optional annual holiday calendar, accessible directly in **Options → Annual calendar** in the card, or configurable in the visual editor/YAML. Enable/disable each holiday and configure inclusive yearly `MM-DD` date ranges, including ranges across New Year. On overlaps, priority is Halloween, St. Martin, St. Nicholas, Christmas, then New Year’s Eve.
 - St. Nicholas: 15-second transparent cartoon animation with two donkeys and a synchronized Mirelo sound-effects track (`dist/assets/Nikolaus_ohne_Wasserzeichen_transparent.webp` and `dist/assets/Nikolaus_Mirelo_Ton_15s.mp3`). The soundtrack follows the card's sound toggle; the visual editor allows optional custom media paths and a volume override. A missing file displays a notice and does not affect other scenes.
 - Shared local schedule: 1–10 random appearances/day, hourly, 1–2 / 3–8 / 5–10 / 10–20 minute patterns and user-defined minute interval, all within configurable start/end times.
 - Enable, Sound, Test and Stop buttons; extra settings under **Options**.
@@ -87,7 +92,7 @@ The HACS entry deliberately stays `dist/frankys-christmas-card.js` to preserve a
 
 Manual installations must copy all of `dist/` into one web directory and register its `frankys-christmas-card.js` as a JavaScript module.
 
-The annual calendar is optional and disabled by default. Its editable default periods are Halloween (25.10.–31.10.), St. Martin (08.11.–11.11.), St. Nicholas (01.12.–06.12.) and Christmas (07.12.–26.12.). Enter dates as `DD.MM` in the editor. Example YAML configuration (dates use `MM-DD`):
+The annual calendar is optional and disabled by default. Its editable default periods are Halloween (25.10.–31.10.), St. Martin (08.11.–11.11.), St. Nicholas (01.12.–06.12.), Christmas (07.12.–26.12.) and New Year’s Eve (27.12.–31.12.). Enter dates as `DD.MM` in the editor. Example YAML configuration (dates use `MM-DD`):
 
 ```yaml
 type: custom:frankys-seasonal-card
@@ -98,9 +103,10 @@ seasonal_calendar:
     st_martin: { enabled: true, start: "11-08", end: "11-11" }
     nikolaus: { enabled: true, start: "12-01", end: "12-06" }
     christmas: { enabled: true, start: "12-07", end: "12-26" }
+    silvester: { enabled: true, start: "12-27", end: "12-31" }
 ```
 
-The calendar configured in the Home Assistant visual editor/YAML remains part of the dashboard configuration. **In-card edits are saved per browser** (localStorage), take effect immediately, and override those defaults in that browser. Configure each browser separately if you use multiple displays; the existing schedule, enable/sound buttons and manual choices are also browser-specific. A manual season selection takes precedence until the next local calendar date, when automatic selection resumes. On overlaps, priority is Halloween, St. Martin, St. Nicholas, then Christmas. No automatic appearance is played outside an enabled holiday period.
+The calendar configured in the Home Assistant visual editor/YAML remains part of the dashboard configuration. **In-card edits are saved per browser** (localStorage), take effect immediately, and override those defaults in that browser. Configure each browser separately if you use multiple displays; the existing schedule, enable/sound buttons and manual choices are also browser-specific. A manual season selection takes precedence until the next local calendar date, when automatic selection resumes. On overlaps, priority is Halloween, St. Martin, St. Nicholas, Christmas, then New Year’s Eve. No automatic appearance is played outside an enabled holiday period.
 
 ## Credits and media licenses
 
