@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.6.1 — Silvester display size
+
+- Center both Silvester clips at half the screen width and height. The media, original audio, and schedule are unchanged.
+
 ## v0.6.0 — New Year's Eve / Silvester
 
 - Add two Silvester appearances: failed launch on December 27–30, then fireworks only on December 31 in the display's local time zone.

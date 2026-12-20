@@ -3,7 +3,7 @@
  * installed Christmas Card (no changes to its published source).
  * Halloween reuses the original Marshmallow v0.2.2 animation and audio.
  */
-const VERSION='0.6.0';
+const VERSION='0.6.1';
 const STORAGE='frankys-seasonal/controller/v1';
 const PLAN='frankys-seasonal/daily-plan/v1';
 const CONFIG_CACHE='frankys-seasonal/calendar-config/v1';
@@ -667,7 +667,7 @@ class SeasonalController{
    return this.marshPromise;
  }
  async prepareImageSceneAudio(){
-   const scenes=await import('./seasonal-scenes.mjs?v=0.6.0');
+   const scenes=await import('./seasonal-scenes.mjs?v=0.6.1');
    const scene=this.state.season==='silvester'?silvesterSceneForDate(new Date()):this.state.season;
    if(this.state.sound&&(scene==='nikolaus'||scene==='silvester_failed'||scene==='silvester_finale')){
      const url=scenes.getSceneSoundURL(scene,this.config[scene+'_sound_url']);
@@ -675,7 +675,7 @@ class SeasonalController{
    }
  }
  async playImageScene(scene,token){
-   const scenes=await import('./seasonal-scenes.mjs?v=0.6.0');
+   const scenes=await import('./seasonal-scenes.mjs?v=0.6.1');
    if(this.generation!==token)return null;
    const c=this.config;
    const soundURL=this.state.sound&&(scene==='nikolaus'||scene==='silvester_failed'||scene==='silvester_finale')?
@@ -690,7 +690,9 @@ class SeasonalController{
    if(this.generation!==token)return null;
    const image=document.createElement('img');
    image.alt='';image.setAttribute('aria-hidden','true');
-   image.style.cssText='position:fixed;top:0;left:0;width:100%;height:100%;object-fit:contain;pointer-events:none;z-index:1100;';
+   const bounds=scene==='silvester_failed'||scene==='silvester_finale'?
+     'top:25%;left:25%;width:50%;height:50%;':'top:0;left:0;width:100%;height:100%;';
+   image.style.cssText='position:fixed;'+bounds+'object-fit:contain;pointer-events:none;z-index:1100;';
    this.imageScene=image;
    this.imageURL=URL.createObjectURL(new Blob([buffer],{type:'image/webp'}));
    const loaded=new Promise((resolve,reject)=>{
