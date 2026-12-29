@@ -11,12 +11,12 @@ if(typeof window!=='undefined'&&(!window.Howler||!window.Howl)){
 (function () {
 'use strict';
 if (customElements.get('frankys-christmas-card')) return;
-/* HACS installs the bundled animation alongside the JS. Manual installs may override video. */
-var HACS_VIDEO='/local/community/frankys-stuff-christmas-card/sleigh.webm';
-var HACS_IOS_VIDEO='/local/community/frankys-stuff-christmas-card/sleigh-ipad.webp';
-var HACS_LIGHT_VIDEO='/local/community/frankys-stuff-christmas-card/assets/sleigh-lite.webp';
-var HACS_SOUND='/local/community/frankys-stuff-christmas-card/santa.mp3';
-var HACS_BELLS='/local/community/frankys-stuff-christmas-card/bells.mp3';
+/* The packaged media lives beside this module, in any installation directory. */
+var HACS_VIDEO=new URL('./sleigh.webm',import.meta.url).href;
+var HACS_IOS_VIDEO=new URL('./sleigh-ipad.webp',import.meta.url).href;
+var HACS_LIGHT_VIDEO=new URL('./assets/sleigh-lite.webp',import.meta.url).href;
+var HACS_SOUND=new URL('./santa.mp3',import.meta.url).href;
+var HACS_BELLS=new URL('./bells.mp3',import.meta.url).href;
 
 /* Shared Howler engine: voice and HTML5 bell fallback use the same unlock pool. */
 var ChristmasAudio=window.__FrankysChristmasAudioV026||(window.__FrankysChristmasAudioV026=(function(){

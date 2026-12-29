@@ -23,8 +23,9 @@ try{
  assert.equal(entry,fs.readFileSync('dist/frankys-christmas-card.js','utf8'),'isolated entry preserves its relative module filenames and revisions');
  assert.match(legacy,/frankys-seasonal-test-christmas-renderer/);
  assert.match(legacy,/__FrankysSeasonalTestChristmasAudioV026/);
- assert(legacy.includes('/local/seasonal-calendar-test/assets/sleigh-lite.webp'));
- assert(seasonal.includes('/local/seasonal-calendar-test/assets/christkind-lite.webp'));
+ assert(legacy.includes("new URL('./assets/sleigh-lite.webp',import.meta.url)"));
+ assert(seasonal.includes("packagedAsset('./assets/christkind-lite.webp')"));
+ assert(seasonal.includes("/local/community/frankys-stuff-christmas-card/assets/"),'exact legacy config defaults must remain recognizable in the isolated bundle');
  assert.match(marshmallow,/frankys-seasonal-test-marshmallow-internal/);
  assert.match(marshmallow,/frankys-seasonal-test-marshmallow\/config\/v1/);
  assert.match(marshmallow,/frankys-seasonal-test-marshmallow\/schedule\/v2/);

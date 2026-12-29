@@ -1,5 +1,6 @@
 const fs=require('node:fs');
 const vm=require('node:vm');
+const {runModuleInContext}=require('./module-vm.cjs');
 const assert=require('node:assert/strict');
 
 const source=fs.readFileSync('dist/frankys-seasonal-card.js','utf8').replaceAll(
@@ -44,7 +45,7 @@ function createController(config={},options={}){
   Blob:class {},fetch:async url=>{requests.push(url);return {ok:!missing,status:missing?404:200,arrayBuffer:async()=>webpBuffer()};},
   queueMicrotask,Date:FrozenDate,console:{warn(){},error(){},info(){}},
  };
- vm.runInNewContext(source,context);
+ runModuleInContext(source,context,'frankys-seasonal-card.js');
  const controller=context.window.__frankysSeasonalController;
  controller.configure({seasonal_calendar:{enabled:true,holidays:{...config}}});
  return {controller,storage,listeners,timers,overlays,requests,audios,resolveSilvester:vm.runInNewContext('silvesterSceneForDate',context),document:context.document,setNow(value){now=new Date(value);},get revoked(){return revoked;}};

@@ -2,7 +2,7 @@
 'use strict';
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
-const vm=require('node:vm');
+const {runModuleInContext}=require('./module-vm.cjs');
 const code=fs.readFileSync('dist/frankys-seasonal-card.js','utf8');
 const storage=new Map();
 const listeners={};
@@ -23,7 +23,7 @@ const context={
  console:{warn(){},error(){},info(){}},
  setTimeout:()=>1,clearTimeout(){}
 };
-vm.runInNewContext(code,context,{filename:'frankys-seasonal-card.js'});
+runModuleInContext(code,context,'frankys-seasonal-card.js');
 const ctrl=context.window.__frankysSeasonalController;
 assert(ctrl,'controller registered');
 ctrl.configure({type:'custom:frankys-seasonal-card',season:'christmas'});

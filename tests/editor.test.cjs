@@ -1,6 +1,6 @@
 /* Smoke tests for card layout, editor and config-changed contract. No npm deps. */
 const fs=require('node:fs');
-const vm=require('node:vm');
+const {runModuleInContext}=require('./module-vm.cjs');
 const assert=require('node:assert/strict');
 const registered={};
 class FakeElement {
@@ -20,7 +20,7 @@ const context={
   navigator:{language:'de-AT'},
   HTMLElement:FakeElement,CustomEvent:FakeEvent
 };
-vm.runInNewContext(fs.readFileSync('dist/legacy-christmas-engine.js','utf8'),context);
+runModuleInContext(fs.readFileSync('dist/legacy-christmas-engine.js','utf8'),context,'legacy-christmas-engine.js');
 const Card=registered['frankys-christmas-renderer'],Editor=registered['frankys-christmas-renderer-editor'];
 assert(Card&&Editor,'Both custom elements must be registered');
 assert.deepEqual(JSON.parse(JSON.stringify(Card.prototype.getGridOptions.call({}))),{columns:12,min_columns:6,rows:'auto'});

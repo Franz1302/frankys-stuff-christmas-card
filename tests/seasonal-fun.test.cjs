@@ -1,6 +1,6 @@
 /* Seasonal Fun Card v0.4 regression tests: migration, aliases, offline assets and playback. */
 const fs = require('node:fs');
-const vm = require('node:vm');
+const {runModuleInContext}=require('./module-vm.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const root = path.resolve(__dirname, '..');
@@ -66,7 +66,7 @@ const ctx = {
  setTimeout:()=>++nextId,clearTimeout(){},CustomEvent:class {},Event:class {},
  console:{info(){},warn(){},error(e){throw e;}}
 };
-vm.runInNewContext(seasonal,ctx);
+runModuleInContext(seasonal,ctx,'frankys-seasonal-card.js');
 assert(registry['frankys-christmas-card'],'Old YAML type must still resolve');
 assert(registry['frankys-seasonal-card'],'New YAML type must resolve');
 const ctrl=ctx.window.__frankysSeasonalController;

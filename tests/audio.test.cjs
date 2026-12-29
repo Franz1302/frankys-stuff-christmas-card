@@ -1,6 +1,6 @@
 /* Regression: repeat scheduled Santa voice via reusable Howler, no delayed HTMLAudio. */
 const fs=require('node:fs');
-const vm=require('node:vm');
+const {runModuleInContext}=require('./module-vm.cjs');
 const assert=require('node:assert/strict');
 const source=fs.readFileSync('dist/legacy-christmas-engine.js','utf8');
 let nextId=0,unlocks=0,htmlAudioCount=0;
@@ -35,7 +35,7 @@ const context={
  clearTimeout:id=>timers.delete(id),requestAnimationFrame:()=>0,cancelAnimationFrame:()=>{},
  Audio:class{constructor(){htmlAudioCount++;throw Error('Do not use direct HTML Audio');}}
 };
-vm.runInNewContext(source,context);
+runModuleInContext(source,context,'legacy-christmas-engine.js');
 const Card=registry['frankys-christmas-renderer'];
 assert(Card,'Card registered');
 Card.prototype._render=function(){};

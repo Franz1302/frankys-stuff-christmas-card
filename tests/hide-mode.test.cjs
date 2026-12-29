@@ -2,7 +2,7 @@
 'use strict';
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const vm = require('node:vm');
+const {runModuleInContext}=require('./module-vm.cjs');
 const script = fs.readFileSync('dist/frankys-seasonal-card.js', 'utf8');
 const registry = {};
 const storage = new Map();
@@ -33,7 +33,7 @@ const ctx={
   HTMLElement:FakeElement,Event:FakeEvent,CustomEvent:FakeEvent,
   setTimeout:()=>1,clearTimeout(){},console:{info(){},warn(){},error(){}}
 };
-vm.runInNewContext(script,ctx,{filename:'frankys-seasonal-card.js'});
+runModuleInContext(script,ctx,'frankys-seasonal-card.js');
 const Card=registry['frankys-seasonal-card'];
 assert(Card,'Seasonal card must register');
 const card=new Card();

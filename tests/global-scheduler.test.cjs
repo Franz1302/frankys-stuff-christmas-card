@@ -1,6 +1,6 @@
 /* Regression: the shared scheduler survives card removal, reload and visibility changes. */
 const fs=require('node:fs');
-const vm=require('node:vm');
+const {runModuleInContext}=require('./module-vm.cjs');
 const assert=require('node:assert/strict');
 const code=fs.readFileSync('dist/frankys-seasonal-card.js','utf8');
 
@@ -27,7 +27,7 @@ function browser(storage,now=new Date(2026,9,26,9,15)){
   clearTimeout:id=>timers.delete(id),
   console:{warn(){},error(){},info(){}},
  };
- vm.runInNewContext(code,context);
+ runModuleInContext(code,context,'frankys-seasonal-card.js');
  return {controller:context.window.__frankysSeasonalController,document,timers,listeners};
 }
 
