@@ -3,7 +3,7 @@
  * installed Christmas Card (no changes to its published source).
  * Halloween reuses the original Marshmallow v0.2.2 animation and audio.
  */
-const VERSION='0.6.2';
+const VERSION='0.6.3';
 const STORAGE='frankys-seasonal/controller/v1';
 const PLAN='frankys-seasonal/daily-plan/v1';
 const CONFIG_CACHE='frankys-seasonal/calendar-config/v1';
@@ -13,7 +13,23 @@ const FIGURE_CHOICE_KEY='frankys-seasonal/figure-choice/v1';
 const FIGURE_MODES=['santa','christkind','both'];
 const TRIGGER_ENTITY=/^(binary_sensor|switch|light|input_boolean)\.[a-z0-9_]+$/;
 const MAX_TRIGGER_WAKE_DELAY=10000;
-const CHRISTKIND_LIGHT='/local/community/frankys-stuff-christmas-card/assets/christkind-lite.webp';
+// Resolve from the installed module. Keep same-origin defaults host-independent
+// because Home Assistant may be reached through different internal/external URLs.
+function packagedAsset(relative){
+ const url=new URL(relative,import.meta.url);
+ return url.origin===window.location?.origin?url.pathname:url.href;
+}
+const CHRISTKIND_LIGHT=packagedAsset('./assets/christkind-lite.webp');
+const CHRISTKIND_FILES={
+ christkind_video:'christkind_lipsync_transparent.webm',
+ christkind_ios_video:'christkind_lipsync_safari.webp',
+ christkind_ios_audio:'christkind_lipsync_safari.mp3',
+};
+// Older versions saved these exact default values in YAML and local storage.
+const LEGACY_CHRISTKIND_ROOTS=[
+ '/local/community/frankys-stuff-christmas-card/assets/',
+ '/hacsfiles/frankys-stuff-christmas-card/assets/',
+];
 function storedFigureChoice(){
  try{const choice=localStorage.getItem(FIGURE_CHOICE_KEY);return FIGURE_MODES.includes(choice)?choice:null;}
  catch(e){return null;}
@@ -41,7 +57,9 @@ const DEFAULT={
  santa_enabled:true,santa_sound_enabled:true,santa_schedule_mode:'',santa_schedule_start:'',santa_schedule_end:'',santa_interval_minutes:0,
  christkind_enabled:false,christkind_sound_enabled:true,christkind_schedule_mode:'daily',christkind_schedule_start:'09:00',christkind_schedule_end:'22:00',christkind_interval_minutes:60,
  christkind_duration:15,christkind_size:100,christkind_volume:.8,
- christkind_video:'/local/community/frankys-stuff-christmas-card/assets/christkind_lipsync_transparent.webm',christkind_ios_video:'/local/community/frankys-stuff-christmas-card/assets/christkind_lipsync_safari.webp',christkind_ios_audio:'/local/community/frankys-stuff-christmas-card/assets/christkind_lipsync_safari.mp3',
+ christkind_video:packagedAsset('./assets/'+CHRISTKIND_FILES.christkind_video),
+ christkind_ios_video:packagedAsset('./assets/'+CHRISTKIND_FILES.christkind_ios_video),
+ christkind_ios_audio:packagedAsset('./assets/'+CHRISTKIND_FILES.christkind_ios_audio),
  halloween_fps:30,halloween_particles:40,halloween_size:1,halloween_direction:'left',
  halloween_render_scale:.75,halloween_volume:.85,halloween_laugh_volume:1,
  halloween_pop_volume:1,halloween_bubbles_volume:1,
@@ -109,6 +127,11 @@ function configOf(raw={}){
  c.seasonal_calendar={enabled:bool(calendar.enabled,false),holidays:normalizeHolidays(calendar.holidays)};
  for(const key of ['christmas_video','christmas_sound','christmas_bells','christmas_ios_video','christmas_fallback','christkind_video','christkind_ios_video','christkind_ios_audio','halloween_laugh_url','halloween_pop_url','halloween_bubbles_url','st_martin_url','st_martin_sound_url','nikolaus_url','nikolaus_sound_url'])
    c[key]=typeof c[key]==='string'&&!/^(?:data:|javascript:|\/\/)/i.test(c[key].trim())?c[key].trim():'';
+ // Only the exact historic defaults are migrated. A custom URL, including a
+ // filename match in another folder or a query string, remains untouched.
+ for(const [key,file] of Object.entries(CHRISTKIND_FILES)){
+   if(LEGACY_CHRISTKIND_ROOTS.some(root=>c[key]===root+file))c[key]=DEFAULT[key];
+ }
  for(const k of ['controls_locked','santa_enabled','santa_sound_enabled','christkind_enabled','christkind_sound_enabled','display_trigger','performance_mode'])c[k]=bool(c[k],DEFAULT[k]);
  c.santa_schedule_mode=SCHEDULE.includes(c.santa_schedule_mode)?c.santa_schedule_mode:'';
  c.santa_schedule_start=c.santa_schedule_start?cleanClock(c.santa_schedule_start,''):'';
@@ -123,6 +146,15 @@ function configOf(raw={}){
  c.halloween_overlay=c.halloween_overlay!==false && c.halloween_overlay!=='false';
  c.halloween_transparent=c.halloween_transparent!==false && c.halloween_transparent!=='false';
  return c;
+}
+// Do not persist the install directory as a custom override. Missing fields
+// restore the bundled default on another host, after reinstall or after a move.
+function configForStorage(config){
+ const clean={...config};
+ for(const field of Object.keys(CHRISTKIND_FILES)){
+   if(clean[field]===DEFAULT[field])delete clean[field];
+ }
+ return clean;
 }
 function savedCardCalendar(){
  try{
@@ -399,7 +431,7 @@ class SeasonalController{
      this.state.start=this.config.schedule_start;this.state.end=this.config.schedule_end;
    }
    this.wired=true;this.syncCalendar();save(this.state);
-   try{localStorage.setItem(CONFIG_CACHE,JSON.stringify(this.config));}
+   try{localStorage.setItem(CONFIG_CACHE,JSON.stringify(configForStorage(this.config)));}
    catch(e){console.warn('[Seasonal] Could not cache configuration',e);}
    this.silenceLegacyChristmas();this.schedule();this.changed();
    if(this.state.season==='halloween')void this.ensureMarshmallow().catch(e=>console.warn('[Seasonal] preload',e));
@@ -656,7 +688,7 @@ class SeasonalController{
    if(this.marsh)return this.marsh;
    if(!this.marshPromise){
      window.__FRANKYS_SEASONAL_EMBEDDED__=true;
-     this.marshPromise=import('./marshmallow-engine.js?v=0.4.2').then(()=>{
+     this.marshPromise=import('./marshmallow-engine.js?v=0.6.3').then(()=>{
        const engine=window.__frankysSeasonalMarshmallowEngine;
        if(!engine)throw Error('Marshmallow engine not registered');
        this.marsh=engine;
@@ -667,7 +699,7 @@ class SeasonalController{
    return this.marshPromise;
  }
  async prepareImageSceneAudio(){
-   const scenes=await import('./seasonal-scenes.mjs?v=0.6.2');
+   const scenes=await import('./seasonal-scenes.mjs?v=0.6.3');
    const scene=this.state.season==='silvester'?silvesterSceneForDate(new Date()):this.state.season;
    if(this.state.sound&&(scene==='nikolaus'||scene==='silvester_failed'||scene==='silvester_finale')){
      const url=scenes.getSceneSoundURL(scene,this.config[scene+'_sound_url']);
@@ -675,7 +707,7 @@ class SeasonalController{
    }
  }
  async playImageScene(scene,token){
-   const scenes=await import('./seasonal-scenes.mjs?v=0.6.2');
+   const scenes=await import('./seasonal-scenes.mjs?v=0.6.3');
    if(this.generation!==token)return null;
    const c=this.config;
    const soundURL=this.state.sound&&(scene==='nikolaus'||scene==='silvester_failed'||scene==='silvester_finale')?
@@ -1355,7 +1387,7 @@ class FrankysSeasonalEditor extends HTMLElement{
    this.shadowRoot.querySelectorAll('[data-reset]').forEach(button=>button.onclick=()=>{
      const key=button.dataset.reset,next=configOf({...this.config,[key]:''});
      this.config=next;this.render();
-     this.dispatchEvent(new CustomEvent('config-changed',{detail:{config:next},bubbles:true,composed:true}));
+     this.dispatchEvent(new CustomEvent('config-changed',{detail:{config:configForStorage(next)},bubbles:true,composed:true}));
    });
    this.shadowRoot.querySelectorAll('[data-key]').forEach(el=>{el.onchange=()=>{
      const key=el.dataset.key,next={...this.config};
@@ -1370,7 +1402,7 @@ class FrankysSeasonalEditor extends HTMLElement{
      }
      this.config=clean;
      if(key==='display_trigger')this.shadowRoot.getElementById('trigger-settings').hidden=!clean.display_trigger;
-     this.dispatchEvent(new CustomEvent('config-changed',{detail:{config:clean},bubbles:true,composed:true}));
+     this.dispatchEvent(new CustomEvent('config-changed',{detail:{config:configForStorage(clean)},bubbles:true,composed:true}));
    }});
    this.shadowRoot.querySelectorAll('[data-holiday]').forEach(el=>{el.onchange=()=>{
      const {holiday,field}=el.dataset,entry=this.config.seasonal_calendar.holidays[holiday];
@@ -1381,7 +1413,7 @@ class FrankysSeasonalEditor extends HTMLElement{
      const clean=configOf(next);
      if(field!=='enabled'&&clean.seasonal_calendar.holidays[holiday][field]!==value){this.render();return;}
      this.config=clean;
-     this.dispatchEvent(new CustomEvent('config-changed',{detail:{config:clean},bubbles:true,composed:true}));
+     this.dispatchEvent(new CustomEvent('config-changed',{detail:{config:configForStorage(clean)},bubbles:true,composed:true}));
    }});
  }
 }

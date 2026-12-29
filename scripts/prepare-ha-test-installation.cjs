@@ -10,8 +10,7 @@ const markerName='.seasonal-calendar-test-instance';
 const markerValue='SEASONAL_CARD_TEST_INSTANCE';
 const installName='seasonal-calendar-test';
 const replacements=[
- ['/hacsfiles/frankys-stuff-christmas-card/',`/local/${installName}/`],
- ['/local/community/frankys-stuff-christmas-card/',`/local/${installName}/`],
+ // Media resolves from each module; keep the exact historical default for migration.
  ['frankys-seasonal-marshmallow-internal','frankys-seasonal-test-marshmallow-internal'],
  ['frankys-seasonal-card','frankys-seasonal-test-card'],
  ['frankys-christmas-renderer-editor','frankys-seasonal-test-christmas-renderer-editor'],

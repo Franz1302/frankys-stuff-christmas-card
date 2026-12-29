@@ -771,6 +771,6 @@ header{display:flex;justify-content:space-between;gap:9px;align-items:center;mar
 if(!customElements.get('frankys-seasonal-marshmallow-internal'))customElements.define('frankys-seasonal-marshmallow-internal',FrankysMarshmallowCard);
 window.customCards = window.customCards || [];
 if(!window.customCards.some(c=>c.type==='frankys-seasonal-marshmallow-internal')){
-  window.customCards.push({type:'frankys-seasonal-marshmallow-internal',name:'Franky’s Marshmallow Pop',description:'3D-Marshmallowmann als transparentes Dashboard-Overlay',preview:false,documentationURL:'https://github.com/Franz1302'});
+  window.customCards.push({type:'frankys-seasonal-marshmallow-internal',name:'Franky’s Marshmallow Pop',description:'3D-Marshmallowmann als transparentes Dashboard-Overlay',preview:false,documentationURL:'https://github.com/Franz1302/frankys-stuff-christmas-card'});
 }
 console.info(`[Franky's Marshmallow Pop] Dashboard resource ${VERSION} loaded`);

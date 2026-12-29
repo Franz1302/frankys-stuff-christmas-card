@@ -86,11 +86,35 @@ The dashboard must be loaded for its browser-local scheduler to run; browser sou
 
 **Playback compatibility:** WebGL is required for Halloween; browser autoplay policies may require an initial interaction to unlock sound, especially on Silk and Safari.
 
+## Custom card CSS
+
+In the visual editor, open **Customize card design → Advanced: custom CSS**. The CSS applies inside this card's shadow DOM, not to other dashboard cards or the animated overlays.
+
+The card's design variables on `ha-card` are:
+
+| Variable | Purpose |
+| --- | --- |
+| `--fs-seasonal-accent` | Accent color |
+| `--fs-seasonal-background` | Card background |
+| `--fs-seasonal-text` | Text color |
+| `--fs-seasonal-border` | Border color |
+| `--fs-seasonal-radius` | Corner radius |
+| `--fs-seasonal-opacity` | Background opacity (0–1) |
+
+Useful class selectors include `.heading`, `.name`, `.status`, `.season-trigger`, `.buttons`, `.options-trigger`, `.options-panel`, `.figure-picker`, and `.calendar-details`. For example:
+
+```css
+.name { font-size: 18px; }
+.buttons button { border-radius: 12px; }
+```
+
+The visual color, radius, and opacity controls set the variables directly on the card. Ordinary CSS selectors can override the element styles; use the built-in controls to set those variables where possible.
+
 ## HACS and manual setup
 
 The HACS entry deliberately stays `dist/frankys-christmas-card.js` to preserve automatic updates. The old YAML type is preserved as an alias. HACS distributes all supporting files from `dist/`, including `vendor/`, `assets/` and the original Christmas media.
 
-Manual installations must copy all of `dist/` into one web directory and register its `frankys-christmas-card.js` as a JavaScript module.
+Manual installations must copy all of `dist/` into one web directory and register its `frankys-christmas-card.js` as a JavaScript module. From v0.6.3, the bundled Christmas media are resolved relative to that module directory (including a custom directory under `/local/`). Existing stored default paths are recognized; custom media URLs are retained.
 
 The annual calendar is optional and disabled by default. Its editable default periods are Halloween (25.10.–31.10.), St. Martin (08.11.–11.11.), St. Nicholas (01.12.–06.12.), Christmas (07.12.–26.12.) and New Year’s Eve (27.12.–31.12.). Enter dates as `DD.MM` in the editor. Example YAML configuration (dates use `MM-DD`):
 

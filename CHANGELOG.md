@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.6.3 — Manual installation compatibility
+
+- Resolve bundled Santa and Christ Child media relative to the installed modules; preserve existing default settings and custom media.
+- Correct the Marshmallow documentation link and describe the available card CSS selectors and variables.
+- Keep existing HACS upgrades, media, schedules and Silvester animations unchanged.
+
 ## v0.6.2 — Marketplace catalog preparation
 
 - Update the Marketplace installation instructions and enable every HACS validation check. Use the standard Marketplace media URLs for Christ Child on fresh installations. Display behavior and media are unchanged.
